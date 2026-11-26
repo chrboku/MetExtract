@@ -13835,6 +13835,10 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         separate_nl_checkbox = QtWidgets.QCheckBox("Separate for N/L type")
         separate_nl_checkbox.setToolTip("Write separate MGF files for native and labeled spectra, and for each distinct match of the first capturing group of the filter string regex. The separating factors are appended as underscore-separated suffixes to the output filename.")
         layout.addWidget(separate_nl_checkbox)
+
+        separate_pol_checkbox = QtWidgets.QCheckBox("Separate by polarity (pos / neg)")
+        separate_pol_checkbox.setToolTip("Write separate MGF files for positive and negative spectra. The polarity is appended as an underscore-separated suffix ('pos' or 'neg') to the output filename.")
+        layout.addWidget(separate_pol_checkbox)
         layout.addSpacing(10)
 
         regex_row = QtWidgets.QHBoxLayout()
@@ -13859,6 +13863,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         export_mode = "most_abundant" if mode_group.checkedId() == 1 else "all"
         export_filter_regex = self._compile_msms_filter_regex(str(filter_regex_edit.text()).strip())
         separate_nl = separate_nl_checkbox.isChecked()
+        separate_pol = separate_pol_checkbox.isChecked()
 
         # Collect all features from the tree
         all_features = {}
@@ -14005,6 +14010,8 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                             "o_group": getattr(bd, "metaboliteGroupID", None),
                             "xn": getattr(bd, "xn", None),
                             "filter_replacement": fs_replacement,
+                            "polarity": ms2_scan.polarity or ion_mode,
+                            "charge": getattr(bd, "charge", None),
                         }
                     )
                     break
@@ -14035,21 +14042,34 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         if not save_path:
             return
 
-        # Group rows for separate output files if requested (native/labeled and, if present,
+        # Group rows for separate output files if requested (polarity, native/labeled and, if present,
         # the first capturing group of the filter string regex); otherwise a single group.
-        if separate_nl:
-            groups = defaultdict(list)
-            for row in all_ms2_scans:
-                suffix_parts = [row["form"]]
+        polarity_suffixes = {"+": "pos", "-": "neg"}
+        groups = defaultdict(list)
+        for row in all_ms2_scans:
+            suffix_parts = []
+            if separate_pol:
+                suffix_parts.append(polarity_suffixes.get(row["polarity"], "unknown"))
+            if separate_nl:
+                suffix_parts.append(row["form"])
                 if row.get("filter_replacement"):
                     suffix_parts.append(re.sub(r"[^A-Za-z0-9.\-]+", "-", str(row["filter_replacement"])))
-                groups[tuple(suffix_parts)].append(row)
-        else:
-            groups = {(): all_ms2_scans}
+            groups[tuple(suffix_parts)].append(row)
 
         base, ext = os.path.splitext(save_path)
         if not ext:
             ext = ".mgf"
+
+        def _format_mgf_charge(charge, polarity):
+            """Return the MGF CHARGE value, e.g. '1+' or '2-'; defaults to a singly charged ion."""
+            try:
+                n_charges = int(float(charge))
+            except (TypeError, ValueError):
+                n_charges = 1
+            if n_charges <= 0:
+                n_charges = 1
+            sign = polarity if polarity in ("+", "-") else ""
+            return f"{n_charges}{sign}"
 
         def _write_mgf_rows(rows, target_path):
             with open(target_path, "w", encoding="utf-8") as f:
@@ -14097,6 +14117,8 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                     # Write MGF block
                     f.write("BEGIN IONS\n")
                     f.write(f"TITLE=Feature_{feature_num}_{form}\n")
+                    f.write("MSLEVEL=2\n")
+                    f.write(f"CHARGE={_format_mgf_charge(row['charge'], row['polarity'])}\n")
                     f.write(f"PEPMASS={float(getattr(scan, 'precursor_mz', 0.0)):.6f}\n")
                     f.write(f"RTINSECONDS={float(getattr(scan, 'retention_time', 0.0)):.3f}\n")
                     f.write(f"PRECURSOR_INTENSITY={float(getattr(scan, 'precursor_intensity', 0.0)):.4g}\n")
