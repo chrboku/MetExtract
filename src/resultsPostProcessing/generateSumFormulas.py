@@ -348,6 +348,7 @@ def processPolarsTable(
                         "Iso_AE": isotope_abs_error,
                         **isotope_ratio_columns(isotope_ratios),
                         "Feature_Num": row_dict.get(columns[exID]),
+                        "Source": "MetExtract",
                         "Feature_RT": row_dict.get(columns[exRT]),
                         "Feature_MZ": row_dict.get(columns[exMZ]),
                         "Feature_Xn": row_dict.get(columns[exXCount]),

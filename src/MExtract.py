@@ -17819,6 +17819,63 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         diag = IsotopePatternExplorerDialog(parent=self)
         diag.exec()
 
+    def importSiriusResults(self, events=None):
+        """Import the summary tsv files of a SIRIUS session (one folder per used polarity) into the
+        '5_Annotated_Compounds' / '5_Annotated_SumFormulas' sheets of the experiment results file."""
+        from .mePyGuis.QScrollableMessageBox import QScrollableMessageBox
+        from .resultsPostProcessing.importSiriusResults import import_sirius_results
+
+        resFile = str(self.ui.groupsSave.text())
+        if not os.path.isfile(resFile):
+            QtWidgets.QMessageBox.warning(self, "Import SIRIUS results", f"The experiment results file '{resFile}' does not exist. Please process the experiment (or select an existing results file) first.")
+            return
+
+        polarities = [(pol, name) for pol, name, combo in (("+", "positive", self.ui.positiveScanEvent), ("-", "negative", self.ui.negativeScanEvent)) if str(combo.currentText()) not in ("None", "")]
+        if not polarities:
+            QtWidgets.QMessageBox.warning(self, "Import SIRIUS results", "Please select at least one scan event (positive and/or negative mode) first.")
+            return
+
+        folders = {}
+        for pol, name in polarities:
+            folder = QtWidgets.QFileDialog.getExistingDirectory(self, f"Select the SIRIUS output folder ({name} mode) containing the summary tsv files", self.lastOpenDir)
+            if not folder:
+                return
+            folders[pol] = str(folder)
+            self.lastOpenDir = str(folder)
+
+        reloadResults = hasattr(self, "experimentResults")
+        # the loaded results are held in memory; close them so a later save cannot overwrite the import
+        self.closeLoadedGroupsResultsFile()
+
+        pw = ProgressWrapper(1, parent=self)
+        pw.show()
+        pw.getCallingFunction()("header")("Importing SIRIUS results..")
+        try:
+            featureSheet, stats = import_sirius_results(
+                resFile,
+                folders,
+                pwMaxSet=pw.getCallingFunction()("max"),
+                pwValSet=pw.getCallingFunction()("value"),
+                pwTextSet=pw.getCallingFunction()("text"),
+            )
+        except Exception as ex:
+            logging.exception("Failed to import SIRIUS results")
+            pw.hide()
+            QtWidgets.QMessageBox.warning(self, "Import SIRIUS results", f"Could not import the SIRIUS results: {ex}\n\nThe results file was not changed. Please check that the selected folder(s) contain the SIRIUS summary files and that the results file is not opened in another program.")
+            return
+        pw.hide()
+
+        lines = [f"Imported SIRIUS results into '{resFile}' (features from sheet '{featureSheet}'):", ""]
+        for s in stats:
+            line = f"{os.path.basename(os.path.dirname(s.file))}/{os.path.basename(s.file)}: {s.imported} rows imported"
+            if s.skipped:
+                line += f", {s.skipped} skipped (no feature id: {s.missing_id}, unknown Num: {s.unknown_feature}, other polarity: {s.wrong_polarity}, m/z mismatch: {s.mz_mismatch})"
+            lines.append(line)
+        QScrollableMessageBox(parent=self, text="\n".join(lines), title="Import SIRIUS results", width=900, height=500).exec()
+
+        if reloadResults:
+            self.loadGroupsResultsFile(resFile)
+
     def generateDBTemplate(self, events):
         dbTemplateFile, _ = QtWidgets.QFileDialog.getSaveFileName(
             caption="Select database template",
@@ -19125,6 +19182,10 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.actionIsotopePatternExplorer = QtGui.QAction("Isotope pattern explorer", self)
         self.ui.actionIsotopePatternExplorer.triggered.connect(self.showIsotopePatternExplorerDialog)
         self.ui.menuTools.addAction(self.ui.actionIsotopePatternExplorer)
+
+        self.ui.actionImportSiriusResults = QtGui.QAction("Import SIRIUS results", self)
+        self.ui.actionImportSiriusResults.triggered.connect(self.importSiriusResults)
+        self.ui.menuTools.addAction(self.ui.actionImportSiriusResults)
 
         # setup result plots
         # Setup first plot

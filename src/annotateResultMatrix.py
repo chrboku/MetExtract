@@ -539,6 +539,7 @@ def annotateWithDatabases(
         sort_cols = [c for c in ["DB_Name", "DB_CompoundName", "Feature_Num"] if c in compound_df.columns]
         if sort_cols:
             compound_df = compound_df.sort(sort_cols)
+        compound_df = compound_df.select(["Feature_Num"] + [c for c in compound_df.columns if c != "Feature_Num"])
 
         # Save to compound-focused sheet
         compound_sheet_name = f"{new_sheet_name}_Compounds"
@@ -890,7 +891,6 @@ def annotateWithMSMSLibrary(
             pass
 
         sort_cols = [c for c in ["Library", "Score"] if c in spectra_df.columns]
-        # Ensure fragment count columns are placed right after Matched_Fragments
         cols = list(spectra_df.columns)
         # Ensure Precursor_MZ_Diff appears right after Score
         if "Score" in cols:
@@ -935,6 +935,8 @@ def annotateWithMSMSLibrary(
             spectra_df = spectra_df.select(new_cols_dedup)
         if sort_cols:
             spectra_df = spectra_df.sort(sort_cols, descending=[False, True] if len(sort_cols) == 2 else True)
+        if "Feature_Num" in spectra_df.columns:
+            spectra_df = spectra_df.select(["Feature_Num"] + [c for c in spectra_df.columns if c != "Feature_Num"])
         logging.info(f"Saving MSMS spectra-focused results to sheet '{msms_sheet_name}' with {len(spectra_df)} matches")
         plDB.set_table(msms_sheet_name, spectra_df)
         # MSMS_info already written earlier
@@ -1114,6 +1116,7 @@ def annotateWithSumFormulas(
         sort_cols = [c for c in ["Element_Class", "SumFormula", "Feature_Num"] if c in sf_hits_df.columns]
         if sort_cols:
             sf_hits_df = sf_hits_df.sort(sort_cols)
+        sf_hits_df = sf_hits_df.select(["Feature_Num", "Source"] + [c for c in sf_hits_df.columns if c not in ("Feature_Num", "Source")])
         logging.info(f"Saving sum formula compound sheet to: {sf_sheet_name}")
         plDB.set_table(sf_sheet_name, sf_hits_df)
     else:
