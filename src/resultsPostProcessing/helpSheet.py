@@ -469,11 +469,25 @@ ANNOTATED_DATABASES_DETAIL = [
         "'De Novo Structure Annotations', 'Structure Annotations', 'Spectral Matches'; hit: 'top1', "
         "'top15' or, for the CANOPUS classes of the top structure hit, 'structure'). Molecular formulas "
         "are added to '5_Annotated_SumFormulas' with 'Element_Class' = 'SIRIUS // Formulas // <hit>'. "
-        "SIRIUS' 'mappingFeatureId' (spectral matches: 'providedFeatureId') is the 'Num' of the feature; "
+        "SIRIUS' 'mappingFeatureId' is the 'Num' of the feature; "
         "rows of the other polarity or whose 'ionMass' does not match the feature's MZ/L_MZ are skipped. "
+        "Before importing, you can choose a labeling filter for structures, de novo structures and molecular formulas "
+        "(CANOPUS is never filtered): 'Exact' keeps rows whose number of labeling atoms (of the labeling isotope element) "
+        "equals the 'Xn' of the feature, 'Minimal' keeps rows with at least 'Xn' labeling atoms, 'Ignore labeling' keeps all rows. "
         "All original SIRIUS columns are appended with the prefix 'SIRIUS_'; class columns are combined with their "
         "probability into one column, e.g. 'SIRIUS_NPC#pathway' = 'Flavonoids (0.95)'. Re-importing replaces the "
         "previously imported SIRIUS rows; re-running the annotation step removes them.",
+    ),
+    _entry(
+        "Run SIRIUS annotation (Tools > Run SIRIUS annotation)",
+        "Exports the MS/MS spectra, runs SIRIUS on them and imports the results.",
+        "The MS/MS spectra are exported with the same options as the 'Export MGF' button (regex spectra filter, "
+        "all or most abundant spectrum) into the folder of the results file, separated into positive and negative and into "
+        "native and labeled spectra. Only the native spectra are annotated with SIRIUS 6.5.4, the labeled spectra are exported only for reference. "
+        "SIRIUS 6.5.4 is downloaded into 'ext_sw\\sirius\\6.5.4' if it is not available yet. Start SIRIUS and log in before "
+        "confirming the message box, otherwise the annotation fails (SIRIUS reports 'Login ERROR'). The output of each MGF file is written to a folder "
+        "named after the MGF file, and the results are imported as described in 'SIRIUS results'. All steps and the SIRIUS output "
+        "are written to 'sirius_annotation.log' in the folder of the results file.",
     ),
 ]
 

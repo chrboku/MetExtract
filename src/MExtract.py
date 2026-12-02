@@ -13806,8 +13806,12 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         else:
             QtWidgets.QMessageBox.information(self, "Generate Inclusion Lists", "No features matched the selected criteria.")
 
-    def _export_exp_msms_mgf(self):
-        """Export filtered MSMS spectra from all features to MGF file."""
+    def _export_exp_msms_mgf(self, _checked=False, output_folder=None):
+        """Export filtered MSMS spectra from all features to MGF file.
+
+        If output_folder is given, the files are written there without the save and FragExtract dialogs,
+        always split by polarity, and a list of (path, polarity) tuples is returned (None if cancelled).
+        """
         if not hasattr(self, "loadedMZXMLs") or self.loadedMZXMLs is None:
             QtWidgets.QMessageBox.information(self, "Export MS/MS", "No MS/MS data available.")
             return
@@ -13834,10 +13838,15 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         separate_nl_checkbox = QtWidgets.QCheckBox("Separate for N/L type")
         separate_nl_checkbox.setToolTip("Write separate MGF files for native and labeled spectra, and for each distinct match of the first capturing group of the filter string regex. The separating factors are appended as underscore-separated suffixes to the output filename.")
-        layout.addWidget(separate_nl_checkbox)
-
         separate_pol_checkbox = QtWidgets.QCheckBox("Separate by polarity (pos / neg)")
         separate_pol_checkbox.setToolTip("Write separate MGF files for positive and negative spectra. The polarity is appended as an underscore-separated suffix ('pos' or 'neg') to the output filename.")
+        if output_folder is not None:
+            # SIRIUS input: separate N/L and polarity; only the native spectra are annotated
+            separate_nl_checkbox.setChecked(True)
+            separate_nl_checkbox.setEnabled(False)
+            separate_pol_checkbox.setChecked(True)
+            separate_pol_checkbox.setEnabled(False)
+        layout.addWidget(separate_nl_checkbox)
         layout.addWidget(separate_pol_checkbox)
         layout.addSpacing(10)
 
@@ -14037,10 +14046,13 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             QtWidgets.QMessageBox.information(self, "Export MS/MS", "No MS/MS spectra match the current filters.")
             return
 
-        # Ask user for file location
-        save_path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Export MS/MS spectra to MGF", "msms_export.mgf", "MGF files (*.mgf)")
-        if not save_path:
-            return
+        if output_folder is not None:
+            save_path = os.path.join(output_folder, "msms_export.mgf")
+        else:
+            # Ask user for file location
+            save_path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Export MS/MS spectra to MGF", "msms_export.mgf", "MGF files (*.mgf)")
+            if not save_path:
+                return
 
         # Group rows for separate output files if requested (polarity, native/labeled and, if present,
         # the first capturing group of the filter string regex); otherwise a single group.
@@ -14148,12 +14160,19 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             for suffix_parts, rows in groups.items():
                 target_path = f"{base}_{'_'.join(suffix_parts)}{ext}" if suffix_parts else save_path
                 _write_mgf_rows(rows, target_path)
-                written_files.append(target_path)
+                # SIRIUS input: all N/L files are written, but only the native spectra are annotated
+                if output_folder is None:
+                    written_files.append((target_path, rows[0]["polarity"]))
+                elif rows[0]["form"] == "native" and rows[0]["polarity"] in ("+", "-"):
+                    written_files.append((target_path, rows[0]["polarity"]))
+
+            if output_folder is not None:
+                return written_files
 
             QtWidgets.QMessageBox.information(
                 self,
                 "Export MS/MS",
-                "Exported %d spectra to %d file(s):\n%s" % (len(all_ms2_scans), len(written_files), "\n".join(os.path.basename(p) for p in written_files)),
+                "Exported %d spectra to %d file(s):\n%s" % (len(all_ms2_scans), len(written_files), "\n".join(os.path.basename(p) for p, _polarity in written_files)),
             )
 
             # Show FragExtract command dialog
@@ -14169,9 +14188,9 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
             # Build FragExtract command(s), one per written file
             frag_commands = []
-            for mgf_path in written_files:
-                output_folder = os.path.dirname(mgf_path)
-                frag_commands.append(f'.\\FragExtract.exe --isotope-mz-diff 1.00335484 --max-rt-diff 0.1 --grouping-fields FEATURE_ID --input-mgf "{mgf_path}" --output-folder "{output_folder}/plots"')
+            for mgf_path, _polarity in written_files:
+                mgf_folder = os.path.dirname(mgf_path)
+                frag_commands.append(f'.\\FragExtract.exe --isotope-mz-diff 1.00335484 --max-rt-diff 0.1 --grouping-fields FEATURE_ID --input-mgf "{mgf_path}" --output-folder "{mgf_folder}/plots"')
             frag_command = "\n".join(frag_commands)
 
             cmd_text = QtWidgets.QTextEdit()
@@ -17822,9 +17841,6 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
     def importSiriusResults(self, events=None):
         """Import the summary tsv files of a SIRIUS session (one folder per used polarity) into the
         '5_Annotated_Compounds' / '5_Annotated_SumFormulas' sheets of the experiment results file."""
-        from .mePyGuis.QScrollableMessageBox import QScrollableMessageBox
-        from .resultsPostProcessing.importSiriusResults import import_sirius_results
-
         resFile = str(self.ui.groupsSave.text())
         if not os.path.isfile(resFile):
             QtWidgets.QMessageBox.warning(self, "Import SIRIUS results", f"The experiment results file '{resFile}' does not exist. Please process the experiment (or select an existing results file) first.")
@@ -17843,6 +17859,39 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             folders[pol] = str(folder)
             self.lastOpenDir = str(folder)
 
+        self._importSiriusFolders(resFile, folders)
+
+    def _importSiriusFolders(self, resFile, folders):
+        """Ask for the labeling filter and import the SIRIUS summary files of the given folders (polarity -> folder or list of folders)."""
+        from .mePyGuis.QScrollableMessageBox import QScrollableMessageBox
+        from .resultsPostProcessing.importSiriusResults import import_sirius_results
+
+        box = QtWidgets.QMessageBox(self)
+        box.setWindowTitle("Import SIRIUS results")
+        box.setIcon(QtWidgets.QMessageBox.Icon.Question)
+        box.setText("Only import SIRIUS annotations (structures, de novo structures and sum formulas; CANOPUS is never filtered) with a matching number of labeling atoms?")
+        box.setInformativeText("Exact: the number of labeling atoms in the SIRIUS annotation must equal the number reported by MetExtract.\nMinimal: the SIRIUS annotation may contain more labeling atoms than reported by MetExtract.\nIgnore: do not check the labeling atoms.")
+        exactBtn = box.addButton("Exact", QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+        minimalBtn = box.addButton("Minimal", QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+        ignoreBtn = box.addButton("Ignore labeling", QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QtWidgets.QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(minimalBtn)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is exactBtn:
+            labelingMode = "exact"
+        elif clicked is minimalBtn:
+            labelingMode = "minimal"
+        elif clicked is ignoreBtn:
+            labelingMode = "ignore"
+        else:
+            return
+        # labeling element of the processing configuration, e.g. "13C" -> "C"
+        labelingElement = re.sub(r"^\d+", "", str(self.ui.isotopeBText.text()).strip()) or None
+        if labelingMode != "ignore" and labelingElement is None:
+            QtWidgets.QMessageBox.warning(self, "Import SIRIUS results", "No labeling isotope is configured (see the labeling settings), so the labeling filter cannot be applied.")
+            return
+
         reloadResults = hasattr(self, "experimentResults")
         # the loaded results are held in memory; close them so a later save cannot overwrite the import
         self.closeLoadedGroupsResultsFile()
@@ -17857,6 +17906,8 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                 pwMaxSet=pw.getCallingFunction()("max"),
                 pwValSet=pw.getCallingFunction()("value"),
                 pwTextSet=pw.getCallingFunction()("text"),
+                labeling_mode=labelingMode,
+                labeling_element=labelingElement,
             )
         except Exception as ex:
             logging.exception("Failed to import SIRIUS results")
@@ -17869,12 +17920,130 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         for s in stats:
             line = f"{os.path.basename(os.path.dirname(s.file))}/{os.path.basename(s.file)}: {s.imported} rows imported"
             if s.skipped:
-                line += f", {s.skipped} skipped (no feature id: {s.missing_id}, unknown Num: {s.unknown_feature}, other polarity: {s.wrong_polarity}, m/z mismatch: {s.mz_mismatch})"
+                line += f", {s.skipped} skipped (no feature id: {s.missing_id}, unknown Num: {s.unknown_feature}, other polarity: {s.wrong_polarity}, m/z mismatch: {s.mz_mismatch}, labeling mismatch: {s.labeling_mismatch})"
             lines.append(line)
         QScrollableMessageBox(parent=self, text="\n".join(lines), title="Import SIRIUS results", width=900, height=500).exec()
 
         if reloadResults:
             self.loadGroupsResultsFile(resFile)
+
+    def runSiriusAnnotation(self, events=None):
+        """Export the MS/MS spectra, fix them and run SIRIUS on them, then import the SIRIUS results into the results file."""
+        from pathlib import Path
+
+        from .resultsPostProcessing.siriusPipeline import (
+            SIRIUS_LOG_NAME,
+            ensure_sirius_executable,
+            find_sirius_executable,
+            find_sirius_gui_executable,
+            get_sirius_folder,
+            run_sirius_pipeline,
+            write_sirius_exception,
+            write_sirius_log,
+        )
+
+        resFile = str(self.ui.groupsSave.text())
+        if not os.path.isfile(resFile):
+            QtWidgets.QMessageBox.warning(self, "Run SIRIUS annotation", f"The experiment results file '{resFile}' does not exist. Please process the experiment (or select an existing results file) first.")
+            return
+
+        sirius_log = Path(os.path.dirname(resFile)) / SIRIUS_LOG_NAME
+        write_sirius_log(sirius_log, f"Run SIRIUS annotation started for {resFile}")
+
+        sirius = find_sirius_executable(get_sirius_folder())
+        if sirius is None:
+            write_sirius_log(sirius_log, f"SIRIUS not found in {get_sirius_folder()}, downloading it")
+            progress = QtWidgets.QProgressDialog("Downloading and setting up SIRIUS 6.5.4. This might take a few minutes...", None, 0, 0, self)
+            progress.setWindowTitle("Setting up SIRIUS")
+            progress.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal)
+            progress.setMinimumDuration(0)
+            progress.show()
+            QtWidgets.QApplication.processEvents()
+            try:
+                sirius = ensure_sirius_executable(QtWidgets.QApplication.processEvents)
+            except Exception as ex:
+                logging.exception("Failed to set up SIRIUS")
+                write_sirius_exception(sirius_log, "setting up SIRIUS", ex)
+                QtWidgets.QMessageBox.warning(self, "Run SIRIUS annotation", f"Could not download and set up SIRIUS: {ex}\n\nSee {sirius_log}")
+                return
+            finally:
+                progress.close()
+        write_sirius_log(sirius_log, f"Using SIRIUS executable {sirius}")
+
+        exported = self._export_exp_msms_mgf(output_folder=os.path.dirname(resFile))
+        if not exported:
+            write_sirius_log(sirius_log, "No MS/MS spectra were exported, SIRIUS was not called")
+            return
+        write_sirius_log(sirius_log, "Exported MGF files for SIRIUS: " + ", ".join(f"{os.path.basename(p)} ({pol})" for p, pol in exported))
+
+        mgfsByPolarity = {}
+        for mgfPath, polarity in exported:
+            mgfsByPolarity.setdefault(polarity, []).append(Path(mgfPath))
+
+        siriusGui = find_sirius_gui_executable(get_sirius_folder())
+
+        def startSirius(_href):
+            if siriusGui is None:
+                QtWidgets.QMessageBox.warning(self, "Run SIRIUS annotation", f"sirius-gui.exe was not found in {get_sirius_folder()}. Please start SIRIUS manually.")
+                return
+            subprocess.Popen([str(siriusGui)], cwd=str(siriusGui.parent))
+
+        box = QtWidgets.QMessageBox(self)
+        box.setWindowTitle("Run SIRIUS annotation")
+        box.setIcon(QtWidgets.QMessageBox.Icon.Information)
+        box.setTextFormat(QtCore.Qt.TextFormat.RichText)
+        box.setText(
+            "The MS/MS spectra have been exported and fixed. SIRIUS will now be called on them.<br><br><b>Please start SIRIUS and log in before continuing, otherwise the annotation will fail.</b><br><br><a href='start'>Start SIRIUS</a><br><br>Click OK once SIRIUS is running and you are logged in."
+        )
+        box.setStandardButtons(QtWidgets.QMessageBox.StandardButton.Ok | QtWidgets.QMessageBox.StandardButton.Cancel)
+        # keep the message box open when the link is clicked: start SIRIUS instead of passing the href to the shell
+        messageLabel = box.findChild(QtWidgets.QLabel, "qt_msgbox_label")
+        if messageLabel is not None:
+            messageLabel.setOpenExternalLinks(False)
+            messageLabel.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextBrowserInteraction)
+            messageLabel.linkActivated.connect(startSirius)
+        if box.exec() != QtWidgets.QMessageBox.StandardButton.Ok:
+            write_sirius_log(sirius_log, "Cancelled before SIRIUS was called")
+            return
+        write_sirius_log(sirius_log, "User confirmed that SIRIUS is running, calling SIRIUS")
+
+        results = {}
+
+        def runPipeline():
+            try:
+                results["value"] = run_sirius_pipeline(mgfsByPolarity, sirius, sirius_log)
+            except Exception as ex:
+                results["error"] = ex
+
+        worker = threading.Thread(target=runPipeline, daemon=True)
+        worker.start()
+        progress = QtWidgets.QProgressDialog("Running SIRIUS. This might take a while...", None, 0, 0, self)
+        progress.setWindowTitle("Running SIRIUS")
+        progress.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal)
+        progress.setMinimumDuration(0)
+        progress.show()
+        while worker.is_alive():
+            QtWidgets.QApplication.processEvents()
+            worker.join(0.1)
+        progress.close()
+
+        if "error" in results:
+            logging.exception("SIRIUS pipeline failed", exc_info=results["error"])
+            write_sirius_exception(sirius_log, "running the SIRIUS pipeline", results["error"])
+            QtWidgets.QMessageBox.warning(self, "Run SIRIUS annotation", f"SIRIUS could not be run: {results['error']}\n\nSee {sirius_log}")
+            return
+
+        folders, errors = results["value"]
+        if errors:
+            QtWidgets.QMessageBox.warning(self, "Run SIRIUS annotation", "Some SIRIUS runs failed:\n\n" + "\n".join(errors) + f"\n\nSee {sirius_log}")
+        if not folders:
+            write_sirius_log(sirius_log, "No SIRIUS results were produced, nothing was imported")
+            return
+
+        write_sirius_log(sirius_log, f"SIRIUS output folders: {folders}")
+        self._importSiriusFolders(resFile, folders)
+        write_sirius_log(sirius_log, "Imported SIRIUS results into " + resFile)
+        self.loadGroupsResultsFile(resFile)
 
     def generateDBTemplate(self, events):
         dbTemplateFile, _ = QtWidgets.QFileDialog.getSaveFileName(
@@ -19186,6 +19355,10 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.actionImportSiriusResults = QtGui.QAction("Import SIRIUS results", self)
         self.ui.actionImportSiriusResults.triggered.connect(self.importSiriusResults)
         self.ui.menuTools.addAction(self.ui.actionImportSiriusResults)
+
+        self.ui.actionRunSiriusAnnotation = QtGui.QAction("Run SIRIUS annotation", self)
+        self.ui.actionRunSiriusAnnotation.triggered.connect(self.runSiriusAnnotation)
+        self.ui.menuTools.addAction(self.ui.actionRunSiriusAnnotation)
 
         # setup result plots
         # Setup first plot

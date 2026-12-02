@@ -2,8 +2,7 @@
 formulas, spectral library matches and structure database predictions) into the
 "5_Annotated_Compounds" / "5_Annotated_SumFormulas" sheets of a MetExtract results file.
 
-SIRIUS identifies features via the column "mappingFeatureId" (or "providedFeatureId" for the
-spectral-match files), which corresponds to the "Num" column of the results file (it is written
+SIRIUS identifies features via the column "mappingFeatureId", which corresponds to the "Num" column of the results file (it is written
 as FEATURE_ID into the MGF files exported by MetExtract).
 """
 
@@ -71,8 +70,8 @@ SIRIUS_FILES = [
     SiriusFile("canopus_structure_summary.tsv", "canopus", "Canopus", "structure"),
     SiriusFile("denovo_structure_identifications.tsv", "structure", "De Novo Structure Annotations", "top1"),
     SiriusFile("denovo_structure_identifications_top-15.tsv", "structure", "De Novo Structure Annotations", "top15"),
-    SiriusFile("spectral_matches.tsv", "spectral", "Spectral Matches", "top1", id_column="providedFeatureId"),
-    SiriusFile("spectral_matches_top-15.tsv", "spectral", "Spectral Matches", "top15", id_column="providedFeatureId"),
+    SiriusFile("spectral_matches.tsv", "spectral", "Spectral Matches", "top1"),
+    SiriusFile("spectral_matches_top-15.tsv", "spectral", "Spectral Matches", "top15"),
     SiriusFile("structure_identifications.tsv", "structure", "Structure Annotations", "top1"),
     SiriusFile("structure_identifications_top-15.tsv", "structure", "Structure Annotations", "top15"),
     SiriusFile("formula_identifications.tsv", "formula", "Formulas", "top1"),
@@ -339,6 +338,7 @@ class ImportStats:
         unknown_feature (int): Rows whose feature id is not a Num of the results file.
         wrong_polarity (int): Rows matched to a feature of the other polarity.
         mz_mismatch (int): Rows whose ionMass does not match the feature's m/z.
+        labeling_mismatch (int): Rows whose number of labeling atoms does not match the feature.
     """
 
     file: str
@@ -347,11 +347,36 @@ class ImportStats:
     unknown_feature: int = 0
     wrong_polarity: int = 0
     mz_mismatch: int = 0
+    labeling_mismatch: int = 0
 
     @property
     def skipped(self) -> int:
         """int: Total number of rows that were not imported."""
-        return self.missing_id + self.unknown_feature + self.wrong_polarity + self.mz_mismatch
+        return self.missing_id + self.unknown_feature + self.wrong_polarity + self.mz_mismatch + self.labeling_mismatch
+
+
+def _labeling_matches(formula, feature: dict, element: str, mode: str) -> bool:
+    """Check whether the number of labeling atoms of a SIRIUS formula agrees with the feature.
+
+    Args:
+        formula (object): SIRIUS "molecularFormula" value.
+        feature (dict): Matched row of the results-file feature sheet (labeled atom count in "Xn").
+        element (str): Labeling element symbol (e.g. "C").
+        mode (str): "exact" (equal counts) or "minimal" (SIRIUS count may be higher than "Xn").
+
+    Returns:
+        bool: True if the labeling counts are compatible with the selected mode.
+    """
+    expected = _to_float(feature.get("Xn")) or 0
+    if not formula:
+        return False
+    try:
+        found = formulaTools().parseFormula(str(formula)).get(element, 0)
+    except Exception:
+        return False
+    if mode == "minimal":
+        return found >= expected
+    return found == expected
 
 
 def _merge_class_probabilities(row: dict) -> dict:
@@ -382,12 +407,22 @@ def _merge_class_probabilities(row: dict) -> dict:
     return merged
 
 
-def convert_sirius_table(spec: SiriusFile, df: pl.DataFrame, features: dict[str, dict], polarity: str, stats: ImportStats) -> list[dict]:
+def convert_sirius_table(
+    spec: SiriusFile,
+    df: pl.DataFrame,
+    features: dict[str, dict],
+    polarity: str,
+    stats: ImportStats,
+    labeling_mode: str = "ignore",
+    labeling_element: str | None = None,
+) -> list[dict]:
     """Convert a SIRIUS table to rows of the compound or sum formula sheet.
 
     Every SIRIUS row is mapped to its feature via its id column (== Num). Rows with a missing or
     unknown id, a feature of the other polarity, or an ionMass not matching the feature's m/z are
-    skipped (and counted in `stats`).
+    skipped (and counted in `stats`). For structure, spectral and formula files the number of
+    labeling atoms is additionally compared with the feature's "Xn" (see `_labeling_matches`);
+    CANOPUS files are never filtered by labeling.
 
     Args:
         spec (SiriusFile): Description of the source file.
@@ -395,12 +430,15 @@ def convert_sirius_table(spec: SiriusFile, df: pl.DataFrame, features: dict[str,
         features (dict[str, dict]): Results-file feature rows keyed by normalized Num.
         polarity (str): Polarity ("+" or "-") of the SIRIUS session.
         stats (ImportStats): Statistics object updated in place.
+        labeling_mode (str): "exact", "minimal" or "ignore" (no labeling filter).
+        labeling_element (str | None): Labeling element symbol required for the "exact" / "minimal" modes.
 
     Returns:
         list[dict]: Standard sheet columns followed by all SIRIUS columns (prefixed "SIRIUS_").
     """
     if spec.id_column not in df.columns:
         raise ValueError(f"Column '{spec.id_column}' not found in SIRIUS file '{stats.file}'")
+    apply_labeling = spec.kind != "canopus" and labeling_mode in ("exact", "minimal") and labeling_element is not None
 
     rows = []
     for row in df.iter_rows(named=True):
@@ -417,6 +455,9 @@ def convert_sirius_table(spec: SiriusFile, df: pl.DataFrame, features: dict[str,
             continue
         if not _ion_mass_matches(row.get("ionMass"), feature):
             stats.mz_mismatch += 1
+            continue
+        if apply_labeling and not _labeling_matches(row.get("molecularFormula"), feature, labeling_element, labeling_mode):
+            stats.labeling_mismatch += 1
             continue
 
         if spec.kind == "formula":
@@ -511,12 +552,29 @@ def _load_features(plDB: PolarsDB) -> tuple[str, dict[str, dict]]:
     raise ValueError(f"The results file contains none of the feature sheets {FEATURE_SHEETS}")
 
 
+def _sirius_summary_folders(folders: list[str]) -> list[str]:
+    """Return the folders that contain SIRIUS summary files: the selected folder itself, or its direct
+    subfolders (the SIRIUS output of an exported MGF is stored one level below the export folder)."""
+    summary_names = {spec.file_name for spec in SIRIUS_FILES}
+    result = []
+    for folder in folders:
+        candidates = [folder]
+        if os.path.isdir(folder):
+            candidates += [os.path.join(folder, name) for name in sorted(os.listdir(folder)) if os.path.isdir(os.path.join(folder, name))]
+        for candidate in candidates:
+            if os.path.isdir(candidate) and any(name in summary_names for name in os.listdir(candidate)):
+                result.append(candidate)
+    return result
+
+
 def import_sirius_results(
     results_file: str,
-    folders_by_polarity: dict[str, str],
+    folders_by_polarity: dict[str, str | list[str]],
     pwMaxSet: Callable[[int], None] | None = None,
     pwValSet: Callable[[int], None] | None = None,
     pwTextSet: Callable[[str], None] | None = None,
+    labeling_mode: str = "ignore",
+    labeling_element: str | None = None,
 ) -> tuple[str, list[ImportStats]]:
     """Import SIRIUS summary files into the annotation sheets of a results file.
 
@@ -527,10 +585,12 @@ def import_sirius_results(
 
     Args:
         results_file (str): Path to the results xlsx file.
-        folders_by_polarity (dict[str, str]): SIRIUS output folder per polarity ("+" / "-").
+        folders_by_polarity (dict[str, str | list[str]]): SIRIUS output folder(s) per polarity ("+" / "-").
         pwMaxSet (Callable[[int], None] | None): Progress callback for the maximum value.
         pwValSet (Callable[[int], None] | None): Progress callback for the current value.
         pwTextSet (Callable[[str], None] | None): Progress callback for a status text.
+        labeling_mode (str): "exact", "minimal" or "ignore" (see `convert_sirius_table`).
+        labeling_element (str | None): Labeling element symbol (e.g. "C") for the labeling filter.
 
     Returns:
         tuple[str, list[ImportStats]]: Name of the feature sheet used and per-file import statistics.
@@ -539,11 +599,12 @@ def import_sirius_results(
         ValueError: If no SIRIUS summary file is found or the results file contains no features.
     """
     jobs = []
-    for polarity, folder in folders_by_polarity.items():
-        for spec in SIRIUS_FILES:
-            path = os.path.join(folder, spec.file_name)
-            if os.path.isfile(path):
-                jobs.append((polarity, spec, path))
+    for polarity, folders in folders_by_polarity.items():
+        for folder in _sirius_summary_folders([folders] if isinstance(folders, str) else folders):
+            for spec in SIRIUS_FILES:
+                path = os.path.join(folder, spec.file_name)
+                if os.path.isfile(path):
+                    jobs.append((polarity, spec, path))
     if not jobs:
         raise ValueError("No SIRIUS summary files (e.g. 'structure_identifications.tsv') found in the selected folder(s).")
 
@@ -561,7 +622,7 @@ def import_sirius_results(
         if pwTextSet is not None:
             pwTextSet(f"Importing {spec.file_name} ({polarity})")
         stats = ImportStats(file=path)
-        rows = convert_sirius_table(spec, read_sirius_file(path), features, polarity, stats)
+        rows = convert_sirius_table(spec, read_sirius_file(path), features, polarity, stats, labeling_mode, labeling_element)
         (sumformula_rows if spec.target_sheet == SUMFORMULAS_SHEET else compound_rows).extend(rows)
         all_stats.append(stats)
         logging.info(f"SIRIUS import of '{path}': {stats}")

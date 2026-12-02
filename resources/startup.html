@@ -9,6 +9,7 @@
         --border-yellow: #e0b93d;
         --border-green: #4caf7d;
         --border-blue: #4a8fe0;
+        --border-purple: #8e5cc7;
     }
     * { box-sizing: border-box; }
     body {
@@ -104,6 +105,11 @@
     .card:nth-child(3n+1) { border-top-color: var(--border-red); }
     .card:nth-child(3n+2) { border-top-color: var(--border-yellow); }
     .card:nth-child(3n+3) { border-top-color: var(--border-green); }
+    .cards.new-features {
+        grid-template-columns: repeat(2, 1fr);
+        margin-bottom: 20px;
+    }
+    .card.new-feature { border-top-color: var(--border-purple); }
 </style>
 </head>
 <body>
@@ -126,6 +132,18 @@
         </a>
     </p>
 
+    <div class="cards new-features">
+        <div class="card new-feature">
+            <div class="icon">🧬</div>
+            <h3>New: SIRIUS annotation</h3>
+            <p>SIRIUS is now available: "Tools" &rarr; "Run SIRIUS annotation" exports the MS/MS spectra, runs SIRIUS 6.5.4 on them and imports the results. SIRIUS is downloaded automatically. Start SIRIUS and <b>log in</b> before running the annotation.</p>
+        </div>
+        <div class="card new-feature">
+            <div class="icon">🕸️</div>
+            <h3>New: Feature-based molecular networking</h3>
+            <p>The new <b>FBMN</b> panel groups features into a molecular network based on the similarity of their MS/MS spectra, and can be used to explore related metabolites.</p>
+        </div>
+    </div>
     <div class="cards">
         <div class="card">
             <div class="icon">📁</div>
