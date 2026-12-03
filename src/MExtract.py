@@ -1357,6 +1357,102 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                     self._styleColorButton(b, color_name)
         self.grpFileEdited = True
 
+    def _showGroupsListContextMenu(self, position):
+        """Context menu of the group definition table; offers a color gradient when several groups are selected."""
+        tbl = self.ui.groupsList
+        selectedRows = sorted({idx.row() for idx in tbl.selectedIndexes()})
+        if len(selectedRows) < 2:
+            return
+        menu = QtWidgets.QMenu(tbl)
+        gradientAction = menu.addAction("Color gradient...")
+        if menu.exec(tbl.viewport().mapToGlobal(position)) == gradientAction:
+            self._applyColorGradientToSelectedGroups(selectedRows)
+
+    def _groupColorButton(self, row):
+        """Return the color button of the given row in the groups table (or None)."""
+        w = self.ui.groupsList.cellWidget(row, 2)
+        return w.findChild(QPushButton) if w is not None else None
+
+    def _applyColorGradientToSelectedGroups(self, rows):
+        """Ask for a start and end color and spread the colors equally over the given group rows (in table order)."""
+        buttons = [self._groupColorButton(r) for r in rows]
+        buttons = [b for b in buttons if b is not None]
+        if len(buttons) < 2:
+            return
+
+        startColor = QtGui.QColor(buttons[0].property("colorName"))
+        endColor = QtGui.QColor(buttons[-1].property("colorName"))
+        if not startColor.isValid():
+            startColor = QtGui.QColor("black")
+        if not endColor.isValid():
+            endColor = QtGui.QColor("white")
+        colors = {"start": startColor, "end": endColor}
+
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle("Color gradient")
+        layout = QtWidgets.QVBoxLayout(dialog)
+        layout.addWidget(QtWidgets.QLabel("The %d selected groups are colored equally spaced between the start and end color." % len(buttons)))
+
+        def gradientColors():
+            n = len(buttons)
+            s, e = colors["start"], colors["end"]
+            return [
+                QtGui.QColor(
+                    round(s.red() + (e.red() - s.red()) * i / (n - 1)),
+                    round(s.green() + (e.green() - s.green()) * i / (n - 1)),
+                    round(s.blue() + (e.blue() - s.blue()) * i / (n - 1)),
+                )
+                for i in range(n)
+            ]
+
+        previewLayout = QtWidgets.QHBoxLayout()
+        previewLayout.setSpacing(0)
+        previewLabels = []
+        for _ in buttons:
+            lbl = QtWidgets.QLabel()
+            lbl.setMinimumSize(24, 24)
+            previewLayout.addWidget(lbl)
+            previewLabels.append(lbl)
+
+        def refreshPreview():
+            for lbl, c in zip(previewLabels, gradientColors()):
+                lbl.setStyleSheet("background-color: %s;" % c.name())
+
+        def addColorPicker(label, key):
+            row = QtWidgets.QHBoxLayout()
+            row.addWidget(QtWidgets.QLabel(label))
+            btn = QPushButton()
+            self._styleColorButton(btn, colors[key].name())
+            row.addWidget(btn)
+            layout.addLayout(row)
+
+            def pick():
+                chosen = QtWidgets.QColorDialog.getColor(colors[key], dialog, "Choose %s" % label.lower())
+                if chosen.isValid():
+                    colors[key] = chosen
+                    self._styleColorButton(btn, chosen.name())
+                    refreshPreview()
+
+            btn.clicked.connect(pick)
+
+        addColorPicker("Start color:", "start")
+        addColorPicker("End color:", "end")
+        layout.addLayout(previewLayout)
+        refreshPreview()
+
+        buttonBox = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+        buttonBox.accepted.connect(dialog.accept)
+        buttonBox.rejected.connect(dialog.reject)
+        layout.addWidget(buttonBox)
+
+        if dialog.exec() != QtWidgets.QDialog.Accepted:
+            return
+
+        for btn, c in zip(buttons, gradientColors()):
+            btn.setProperty("colorName", c.name())
+            self._styleColorButton(btn, c.name())
+        self.grpFileEdited = True
+
     def addGroup(
         self,
         name,
@@ -2094,6 +2190,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                 )
 
             grps.beginGroup("ExperimentResults")
+            resultsLoaded = False
             if grps.contains("GroupSaveFile"):
                 resFile = str(grps.value("GroupSaveFile"))
 
@@ -2102,7 +2199,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
                 self.ui.groupsSave.setText(resFile)
                 self.ui.msms_fileLocation.setText(grps.value("msms_fileLocation"))
-                self.loadGroupsResultsFile(resFile)
+                resultsLoaded = self.loadGroupsResultsFile(resFile) is True
 
             grps.endGroup()
 
@@ -2121,6 +2218,9 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                 self.loadSettingsFile(str(groupFile))
             self.grpFile = str(groupFile)
             self.grpFileEdited = False
+            if resultsLoaded:
+                # updateLCMSSampleSettings may have raised "Sample results"; experiment results take precedence
+                self._showDockPane("bracketedResultsTab")
 
     # </editor-fold>
 
@@ -2182,6 +2282,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
                 # Automatically switch to the "Experiment results" pane once results are loaded
                 self._showDockPane("bracketedResultsTab")
+                return True
 
         except Exception as e:
             traceback.print_exc()
@@ -2189,6 +2290,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
             logging.error("Multiple file results could not be fetched correctly: " + str(e))
             pass
+        return False
 
     def _addGroupingLevelRow(self):
         """Add another grouping-level row (a combobox with +/- buttons) below the existing
@@ -19250,6 +19352,10 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         self.ui.groupsList.doubleClicked.connect(self.editGroup)
         self.ui.groupsList.itemChanged.connect(self._onGroupTableItemChanged)
+        self.ui.groupsList.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
+        self.ui.groupsList.customContextMenuRequested.connect(self._showGroupsListContextMenu)
+        if hasattr(self.ui, "statisticsWidget"):
+            self.ui.statisticsWidget.group_color_provider = lambda: {str(g.name): QtGui.QColor(str(g.color)).name() for g in self.getAllSampleGroups() if g.color and QtGui.QColor(str(g.color)).isValid()}
         self._configureExperimentalGroupsTableColumns()
 
         self.ui.startIdentification.clicked.connect(self.runProcess)

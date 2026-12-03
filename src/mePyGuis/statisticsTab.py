@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
 )
 import logging
 import math
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
@@ -57,6 +57,9 @@ QComboBox = CtrlWheelComboBox
 _BASE_TITLE_FONTSIZE = 18.0
 _BASE_LABEL_FONTSIZE = 18.0
 _BASE_TICK_FONTSIZE = 18.0
+# Sample labels in the PCA scores plot; the label of the hovered sample is shown 3 times larger
+_PCA_LABEL_FONTSIZE = _BASE_LABEL_FONTSIZE * 0.3
+_PCA_HOVER_LABEL_FONTSIZE = _PCA_LABEL_FONTSIZE * 3
 
 
 def _scale_plot_fonts(fig, scale: float):
@@ -902,6 +905,8 @@ class StatisticsTabWidget(QWidget):
         self._updating_from_volcano = False  # Guard against circular table↔volcano sync
         self._heatmap_state: Optional[Dict[str, Any]] = None
         self._active_id_filter_visible_nums: Optional[set] = None
+        # Optional callable returning the current {group name: color} of the Input tab's group definitions
+        self.group_color_provider: Optional[Callable[[], Dict[str, str]]] = None
 
         self._setup_ui()
         self._connect_signals()
@@ -1064,6 +1069,9 @@ class StatisticsTabWidget(QWidget):
         """
         # Always base colors on the full original group list to ensure consistency
         all_groups = self.stats_data.get_group_names()
+        if self.group_color_provider is not None:
+            # Pick up color changes made in the Input tab after the results were loaded
+            self.stats_data.group_colors.update(self.group_color_provider())
         synced_colors = self.stats_data.group_colors
         fallback_colors = plt.cm.Set1(np.linspace(0, 1, max(len(all_groups), 3)))  # min 3 to avoid edge cases
 
@@ -1466,7 +1474,7 @@ class StatisticsTabWidget(QWidget):
                         sample_names[i],
                         (xs[pos], ys[pos]),
                         color="0.3",
-                        fontsize=_BASE_LABEL_FONTSIZE * 0.3,
+                        fontsize=_PCA_LABEL_FONTSIZE,
                         alpha=0.7,
                         xytext=(5, 5),
                         textcoords="offset points",
@@ -1495,6 +1503,7 @@ class StatisticsTabWidget(QWidget):
                 "ellipse_artists": ellipse_artists,
                 "original_alphas": original_alphas,
                 "current_hover": "__unset__",
+                "current_sample": None,
             }
             canvas.mpl_connect("motion_notify_event", self._on_pca_hover)
             canvas.mpl_connect("axes_leave_event", lambda event: self._pca_apply_hover(None))
@@ -1539,22 +1548,37 @@ class StatisticsTabWidget(QWidget):
         pts_display = ax.transData.transform(scores[:, :2])
         dists = np.sqrt(np.sum((pts_display - click_display) ** 2, axis=1))
         closest = int(np.argmin(dists))
-        hovered_group = data["sample_group"].get(closest) if dists[closest] <= 15 else None
-        self._pca_apply_hover(hovered_group)
+        is_near = dists[closest] <= 15
+        hovered_group = data["sample_group"].get(closest) if is_near else None
+        self._pca_apply_hover(hovered_group, closest if is_near else None)
 
-    def _pca_apply_hover(self, hovered_group: Optional[str]):
-        """Set alpha to 30% for every artist not belonging to `hovered_group` (None = show all normally)."""
+    def _pca_apply_hover(self, hovered_group: Optional[str], hovered_sample: Optional[int] = None):
+        """Set alpha to 30% for every artist not belonging to `hovered_group` (None = show all normally) and
+        enlarge the label of `hovered_sample`."""
         data = getattr(self, "_pca_hover_data", None)
-        if data is None or data["current_hover"] == hovered_group:
+        if data is None or (data["current_hover"] == hovered_group and data["current_sample"] == hovered_sample):
             return
         data["current_hover"] = hovered_group
+        data["current_sample"] = hovered_sample
 
         for group_name, artist in data["scatter_artists"].items():
             dim = hovered_group is not None and group_name != hovered_group
             artist.set_alpha(0.3 if dim else data["original_alphas"][id(artist)])
         for i, artist in data["text_artists"].items():
+            if i == hovered_sample:
+                # Hovered label: opaque, on top of everything and on a white box for readability
+                artist.set_alpha(1.0)
+                artist.set_zorder(10)
+                artist.set_color("black")
+                artist.set_fontsize(_PCA_HOVER_LABEL_FONTSIZE)
+                artist.set_bbox({"boxstyle": "round,pad=0.3", "facecolor": "white", "edgecolor": "0.3", "alpha": 1.0})
+                continue
             dim = hovered_group is not None and data["sample_group"].get(i) != hovered_group
             artist.set_alpha(0.3 if dim else data["original_alphas"][id(artist)])
+            artist.set_zorder(3)
+            artist.set_color("0.3")
+            artist.set_fontsize(_PCA_LABEL_FONTSIZE)
+            artist.set_bbox(None)
         # Ellipses are intentionally left untouched by hover; dimming them didn't work reliably.
 
         data["canvas"].draw_idle()
