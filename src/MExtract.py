@@ -3565,6 +3565,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                             color=groupColor,
                             linestyle=eicStyle,
                             label="M: %s" % (a),
+                            gid=a,
                         )
                         self.ui.resultsExperiment_plot.axes.plot(
                             [t / 60.0 for t in times],
@@ -3572,6 +3573,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                             color=groupColor,
                             linestyle=eicStyle,
                             label="M': %s" % (a),
+                            gid=a,
                         )
 
                         # --- Separated EICs with artificial RT shift ---
@@ -3587,6 +3589,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                             color=groupColor,
                             linestyle=eicStyle,
                             label="M: %s" % (a),
+                            gid=a,
                         )
                         self.ui.resultsExperimentSeparatedPeaks_plot.axes.plot(
                             [t / 60.0 + offset for t in times if rtBorderMin <= t / 60.0 <= rtBorderMax],
@@ -3594,6 +3597,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                             color=groupColor,
                             linestyle=eicStyle,
                             label="M': %s" % (a),
+                            gid=a,
                         )
 
                         singleOffset += 1
@@ -11530,6 +11534,108 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         plot_obj._hover_cid = canvas.mpl_connect("motion_notify_event", _on_hover)
         plot_obj._click_cid = canvas.mpl_connect("button_press_event", _on_click)
 
+    def _setup_sample_line_hover(self, plot_obj):
+        """Highlight the line closest to the mouse cursor and label it with its sample name.
+
+        Only lines with a gid (the sample file or name) are considered. All other
+        such lines are drawn 70 % transparent while hovering.
+
+        Args:
+            plot_obj: Plot container with ``canvas``, ``twinxs`` and optionally ``mpl_toolbar``.
+        """
+        canvas = plot_obj.canvas
+        state = {"lines": [], "label": None}
+
+        def _sample_name(gid):
+            name = str(gid).replace("\\", "/").rsplit("/", 1)[-1]
+            for ext in (".mzxml", ".mzml"):
+                if name.lower().endswith(ext):
+                    return name[: -len(ext)]
+            return name
+
+        def _reset():
+            for line, alpha, linewidth, zorder in state["lines"]:
+                line.set_alpha(alpha)
+                line.set_linewidth(linewidth)
+                line.set_zorder(zorder)
+            state["lines"] = []
+            if state["label"] is not None:
+                try:
+                    state["label"].remove()
+                except Exception:
+                    pass
+                state["label"] = None
+
+        def _distance(ax, line, px, py):
+            xy = np.asarray(line.get_xydata(), dtype=float)
+            if xy.shape[0] == 0:
+                return np.inf
+            pts = ax.transData.transform(xy)
+            pts = pts[np.isfinite(pts).all(axis=1)]
+            if pts.shape[0] == 0:
+                return np.inf
+            if pts.shape[0] == 1:
+                return float(np.hypot(pts[0, 0] - px, pts[0, 1] - py))
+            a = pts[:-1]
+            d = pts[1:] - a
+            len2 = np.maximum((d * d).sum(axis=1), 1e-12)
+            t = np.clip(((px - a[:, 0]) * d[:, 0] + (py - a[:, 1]) * d[:, 1]) / len2, 0.0, 1.0)
+            cx = a[:, 0] + t * d[:, 0]
+            cy = a[:, 1] + t * d[:, 1]
+            return float(np.sqrt((cx - px) ** 2 + (cy - py) ** 2).min())
+
+        def _on_hover(event):
+            toolbar = getattr(plot_obj, "mpl_toolbar", None)
+            if toolbar is not None and getattr(toolbar, "mode", ""):
+                return
+            ax = event.inaxes
+            if ax is None or ax not in plot_obj.twinxs or event.xdata is None or event.ydata is None:
+                if state["lines"] or state["label"] is not None:
+                    _reset()
+                    canvas.draw_idle()
+                return
+
+            lines = [line for line in ax.get_lines() if line.get_gid() is not None and line.get_visible()]
+            if not lines:
+                return
+
+            best = min(lines, key=lambda line: _distance(ax, line, event.x, event.y))
+
+            _reset()
+            for line in lines:
+                state["lines"].append((line, line.get_alpha(), line.get_linewidth(), line.get_zorder()))
+                if line is best:
+                    line.set_linewidth(max(line.get_linewidth(), 1.0) * 2.0)
+                    line.set_zorder(line.get_zorder() + 10)
+                else:
+                    line.set_alpha(0.3 * (line.get_alpha() if line.get_alpha() is not None else 1.0))
+
+            label = ax.annotate(
+                _sample_name(best.get_gid()),
+                xy=(event.xdata, event.ydata),
+                xytext=(10, 10),
+                textcoords="offset points",
+                fontsize=21,
+                color="black",
+                bbox=dict(boxstyle="square,pad=0.3", facecolor="white", edgecolor="grey"),
+                annotation_clip=False,
+                zorder=100,
+            )
+            label.set_in_layout(False)
+            state["label"] = label
+            canvas.draw_idle()
+
+        def _on_leave(event):
+            if state["lines"] or state["label"] is not None:
+                _reset()
+                canvas.draw_idle()
+
+        plot_obj._sample_hover_reset = _reset
+        plot_obj._sample_hover_cids = [
+            canvas.mpl_connect("motion_notify_event", _on_hover),
+            canvas.mpl_connect("axes_leave_event", _on_leave),
+        ]
+
     def _setup_feature_map_hover(self, plot_obj, ax):
         """Connect hover and click handlers to a feature-map scatter canvas.
 
@@ -15385,10 +15491,12 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                 if handles and labels:
                     ax.legend()
 
-        plt.fig.tight_layout()
+        if getattr(plt, "autoTightLayout", False):
+            # Figure.tight_layout() removes a persistent layout engine, so (re-)install it instead
+            plt.fig.set_layout_engine("tight")
+        else:
+            plt.fig.tight_layout()
         plt.canvas.draw()
-
-    # </editor-fold>
 
     def multipleFilesPlotAdd(self):
         if self.ui.pl2A.pictureShown:
@@ -19498,14 +19606,15 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         # http://eli.thegreenplace.net/2009/01/20/matplotlib-with-pyqt-guis/
         self.ui.pl_tic = QtCore.QObject()
         self.ui.pl_tic.dpi = 50
-        self.ui.pl_tic.fig = Figure((5.0, 4.0), dpi=self.ui.pl_tic.dpi, facecolor="white")
-        self.ui.pl_tic.fig.subplots_adjust(left=0.05, bottom=0.05, right=0.99, top=0.95)
+        self.ui.pl_tic.autoTightLayout = True
+        self.ui.pl_tic.fig = Figure((5.0, 4.0), dpi=self.ui.pl_tic.dpi, facecolor="white", layout="tight")
         self.ui.pl_tic.canvas = FigureCanvas(self.ui.pl_tic.fig)
         self.ui.pl_tic.canvas.setParent(self.ui.visualizationWidget)
         self.ui.pl_tic.axes = self.ui.pl_tic.fig.add_subplot(111)
         simpleaxis(self.ui.pl_tic.axes)
         self.ui.pl_tic.twinxs = [self.ui.pl_tic.axes]
         self.ui.pl_tic.mpl_toolbar = NavigationToolbar(self.ui.pl_tic.canvas, self.ui.ticVisualisationWidget)
+        self._setup_sample_line_hover(self.ui.pl_tic)
 
         vbox = QtWidgets.QVBoxLayout()
         vbox.addWidget(self.ui.pl_tic.canvas)
@@ -19612,6 +19721,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         simpleaxis(self.ui.resultsExperiment_plot.axes)
         self.ui.resultsExperiment_plot.twinxs = [self.ui.resultsExperiment_plot.axes]
         self.ui.resultsExperiment_plot.mpl_toolbar = NavigationToolbar(self.ui.resultsExperiment_plot.canvas, self.ui.visualizationWidget)
+        self._setup_sample_line_hover(self.ui.resultsExperiment_plot)
 
         vbox = QtWidgets.QVBoxLayout()
         vbox.addWidget(self.ui.resultsExperiment_plot.mpl_toolbar)
@@ -19637,6 +19747,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.ui.resultsExperimentSeparatedPeaks_plot.canvas,
             self.ui.visualizationWidget,
         )
+        self._setup_sample_line_hover(self.ui.resultsExperimentSeparatedPeaks_plot)
 
         vbox = QtWidgets.QVBoxLayout()
         vbox.addWidget(self.ui.resultsExperimentSeparatedPeaks_plot.mpl_toolbar)
