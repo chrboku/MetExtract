@@ -59,6 +59,7 @@ from .utilities.AboutDialog import AboutDialog
 from .mePyGuis.adductsEdit import adductsEdit, ConfiguredAdduct, ConfiguredElement
 from .mePyGuis.calcIsoEnrichmentDialog import calcIsoEnrichmentDialog
 from .mePyGuis.groupEdit import groupEdit
+from .mePyGuis.MissingFilesDialog import resolveMissingFiles
 from .mePyGuis.heteroAtomEdit import heteroAtomEdit, ConfiguredHeteroAtom
 from .rawImport import UnsupportedFileError, prepare_import_files
 from .mePyGuis.PeakPickingSettingsDialog import PeakPickingSettingsDialog
@@ -2088,6 +2089,29 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
             self.loadGroups(groupFile)
 
+    def _resolveMissingGroupFiles(self, groupsToAdd):
+        """Checks all files of the groups to be loaded and lets the user relocate missing ones.
+
+        All groups are checked first, so that the user is prompted once for every missing file.
+        Returns False if the user cancelled, otherwise True (group file paths are updated in place).
+        """
+        missing = []
+        for grp in groupsToAdd:
+            for f in grp.files:
+                if os.path.basename(f) != "" and not os.path.isfile(f) and f not in missing:
+                    missing.append(f)
+
+        if len(missing) == 0:
+            return True
+
+        resolved = resolveMissingFiles(missing, parent=self, startDir=self.lastOpenDir)
+        if resolved is None:
+            return False
+
+        for grp in groupsToAdd:
+            grp.files = natSort([resolved.get(f, f) for f in grp.files])
+        return True
+
     def loadGroups(self, groupFile=None, forceLoadSettings=False, askLoadSettings=True):
         if groupFile is not None and len(groupFile) > 0:
             if len(groupFile) > 0:
@@ -2095,19 +2119,6 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                 self.lastOpenDir = self.lastOpenDir[: self.lastOpenDir.rfind("/")]
 
             grps = QtCore.QSettings(groupFile, QtCore.QSettings.IniFormat)
-
-            grps.beginGroup("ExperimentDescription")
-
-            if grps.contains("ExperimentName"):
-                self.ui.exExperimentName_LineEdit.setText(str(grps.value("ExperimentName")))
-            if grps.contains("Operator"):
-                self.ui.exOperator_LineEdit.setText(str(grps.value("Operator")))
-            if grps.contains("ExperimentID"):
-                self.ui.exExperimentID_LineEdit.setText(str(grps.value("ExperimentID")))
-            if grps.contains("ExperimentComments"):
-                self.ui.exComments_TextEdit.setPlainText(str(grps.value("ExperimentComments")))
-
-            grps.endGroup()
 
             procGrps = []
             for grp in grps.childGroups():
@@ -2175,6 +2186,22 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
                 grps.endGroup()
                 grpi += 1
+
+            if not self._resolveMissingGroupFiles(groupsToAdd):
+                return
+
+            grps.beginGroup("ExperimentDescription")
+
+            if grps.contains("ExperimentName"):
+                self.ui.exExperimentName_LineEdit.setText(str(grps.value("ExperimentName")))
+            if grps.contains("Operator"):
+                self.ui.exOperator_LineEdit.setText(str(grps.value("Operator")))
+            if grps.contains("ExperimentID"):
+                self.ui.exExperimentID_LineEdit.setText(str(grps.value("ExperimentID")))
+            if grps.contains("ExperimentComments"):
+                self.ui.exComments_TextEdit.setPlainText(str(grps.value("ExperimentComments")))
+
+            grps.endGroup()
 
             for grpToAdd in natSort(groupsToAdd, key=lambda x: x.name):
                 self.addGroup(
