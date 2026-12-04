@@ -69,6 +69,7 @@ from .mePyGuis.RegExTestDialog import RegExTestDialog
 from .mePyGuis.annotationData import AnnotationStore
 from .mePyGuis.annotationPanel import FeatureAnnotationsPanel
 from .mePyGuis.annotationBrowser import AnnotationBrowserWidget
+from .mePyGuis.activityBar import ActivityBar, PANEL_COLORS, PANEL_STYLES, hide_dock_tab_bars_style
 from .mePyGuis.fbmnTab import NETWORK_SHEET as FBMN_NETWORK_SHEET
 from .mePyGuis.fbmnTab import FBMNWidget
 from .mePyGuis.pinnedFeatureWindow import PinnedFeatureWindow, PinnedUiProxy, make_popout_icon, POPOUT_COLOR
@@ -18514,6 +18515,14 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             previousDock = dock
             self._dockWidgets[objName] = dock
 
+        # Icon-only, colour-coded activity bar on the left replaces the dock tab strip
+        self._activityBar = ActivityBar(self)
+        for objName, _title, _page, _defaultVisible in pageDefs:
+            style = PANEL_STYLES[objName]
+            self._activityBar.add_dock(objName, self._dockWidgets[objName], PANEL_COLORS[style["color"]], style["icon"])
+        self.addToolBar(QtCore.Qt.LeftToolBarArea, self._activityBar)
+        self.setStyleSheet(hide_dock_tab_bars_style(self.objectName()))
+
         # FBMN requires loaded raw MS/MS data (see loadAllSamples)
         self.ui.fbmnWidget.setEnabled(False)
 
@@ -19125,6 +19134,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         if not self.restoreState(QtCore.QByteArray(state)):
             QtWidgets.QMessageBox.warning(self, "Load Layout", f"Could not apply layout '{name}'.")
             return
+        self._activityBar.setVisible(True)
 
     # </editor-fold>
 
