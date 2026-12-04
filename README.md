@@ -37,6 +37,29 @@ uv run python -m src.MExtract --module MODULE
 uv run python -m src.MetExtractII_Main
 ```
 
+### Run with Command Line Parameters
+
+`src.MExtract` accepts the following command line parameters:
+
+| Parameter | Short | Description | Default |
+|-----------|-------|-------------|---------|
+| `--module MODULE` | `-m` | Module to start: `TracExtract` or `AllExtract` | `TracExtract` |
+| `--exit` | `-e` | Start the application and exit immediately (for GUI debugging) | off |
+| `--help` | `-h` | Show the help message and exit | |
+
+```bash
+# Start AllExtract
+uv run python -m src.MExtract --module AllExtract
+
+# Start TracExtract (default module)
+uv run python -m src.MExtract -m TracExtract
+
+# Start the application and exit directly (GUI debugging)
+uv run python -m src.MExtract -m TracExtract --exit
+```
+
+Note: Processing of group (`.grp`) files from the command line is currently not supported. Start the module as shown above and load the `.grp` file in the GUI (drag and drop it into the main window or use the menu to load a group file), then run all processing steps from the interface.
+
 
 ### Code Formatting
 MetExtract uses the ruff code formatter that can be executed with the following commands.

@@ -64,6 +64,7 @@ from .mePyGuis.heteroAtomEdit import heteroAtomEdit, ConfiguredHeteroAtom
 from .rawImport import UnsupportedFileError, prepare_import_files
 from .mePyGuis.PeakPickingSettingsDialog import PeakPickingSettingsDialog
 from .mePyGuis.ProgressWrapper import ProgressWrapper
+from .mePyGuis.workingIndicator import WorkingIndicator, indicatesWorking, installInputHooks
 from .mePyGuis.RegExTestDialog import RegExTestDialog
 from .mePyGuis.annotationData import AnnotationStore
 from .mePyGuis.annotationPanel import FeatureAnnotationsPanel
@@ -683,6 +684,21 @@ class _ExternalLinkWebEnginePage(QWebEnginePage):
 
 
 class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
+    # <editor-fold desc="### working indicator">
+    def showWorking(self):
+        """Show the red "working.." indicator in the menu bar (the software is calculating)."""
+        self._workingIndicator.showWorking()
+
+    def hideWorking(self):
+        """Hide the "working.." indicator in the menu bar."""
+        self._workingIndicator.hideWorking()
+
+    def working(self):
+        """Context manager: indicator is shown while the enclosed block runs."""
+        return self._workingIndicator.working()
+
+    # </editor-fold>
+
     # <editor-fold desc="### check group functions">
     def forceUpdateFL(self):
         self.updateLCMSSampleSettings()
@@ -773,6 +789,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         return self.checkedLCMSFiles[fhash].parsed
 
+    @indicatesWorking
     def updateLCMSSampleSettings(self, switchPane=True):
         # fetch LC-HRMS data (polarity, filter-lines)
         self.ui.processedFilesComboBox.clear()
@@ -1518,6 +1535,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
     def showAddGroupDialogClicked(self):
         self.showAddGroupDialog()
 
+    @indicatesWorking
     def showFileStatsPopup(self):
         """Collect all sample files from the groups table, compute stats, and show them in a popup dialog."""
 
@@ -1725,6 +1743,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         dialog.exec()
 
     # show an import group dialog to the user
+    @indicatesWorking
     def showAddGroupDialog(self, initWithFiles=[], initWithGroupName=""):
         tdiag = groupEdit(self, self.lastOpenDir, colors=predefinedColors)
         if (
@@ -1974,6 +1993,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.saveGroups(groupFile, saveSettings=True)
 
     # save group compilation and settings
+    @indicatesWorking
     def saveGroups(self, groupFile=None, saveSettings=False):
         if groupFile is not None and len(groupFile) > 0:
             print(f"saving groups and settings to {groupFile}")
@@ -2076,6 +2096,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         else:
             return str(value)
 
+    @indicatesWorking
     def loadGroupsClicked(self):
         groupFile = QtWidgets.QFileDialog.getOpenFileName(
             caption="Select group file",
@@ -2112,6 +2133,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             grp.files = natSort([resolved.get(f, f) for f in grp.files])
         return True
 
+    @indicatesWorking
     def loadGroups(self, groupFile=None, forceLoadSettings=False, askLoadSettings=True):
         if groupFile is not None and len(groupFile) > 0:
             if len(groupFile) > 0:
@@ -2253,6 +2275,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
     # <editor-fold desc="### group results visualisation functions">
     # EXPERIMENTAL
+    @indicatesWorking
     def loadGroupsResultsFile(self, groupsResFile):
         try:
             self.ui.resultsExperiment_TreeWidget.clear()
@@ -2647,6 +2670,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         if checked:
             self._buildFeatureMap()
 
+    @indicatesWorking
     def _buildFeatureMap(self):
         """Render all features as a RT-vs-MZ scatter plot grouped by OGroup."""
         if not hasattr(self, "experimentResults") or self.experimentResults is None:
@@ -3064,6 +3088,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         val = matches["Comment"][0]
         return str(val) if val is not None else ""
 
+    @indicatesWorking
     def _setFeatureComment(self, num, new_comment: str):
         """Persist a new 'Comment' value for the feature identified by `num` back to the results file."""
         if not hasattr(self, "experimentResults") or self.experimentResults is None or self.experimentResults.db_con is None:
@@ -3112,6 +3137,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             return
         self._setFeatureIdentity(old_ogroup, new_name)
 
+    @indicatesWorking
     def _setFeatureIdentity(self, old_ogroup, new_name: str):
         """Rename every row whose 'OGroup' equals `old_ogroup` to `new_name`, persist it to
         the results file, then refresh the tree, annotation browser and statistics tab."""
@@ -3154,6 +3180,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         finally:
             progress.close()
 
+    @indicatesWorking
     def _showFeatureInExperimentResults(self, feature_index: str):
         """Navigate to the experiment results pane and select the specified feature."""
         # Switch to the experiment results pane (bracketedResultsTab)
@@ -3185,6 +3212,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                             self.ui.resultsExperiment_TreeWidget.expandItem(item)
                             return
 
+    @indicatesWorking
     def _loadStatisticsData(self, from_sheet="GroupResults"):
         """Load experiment data into the Statistics tab."""
         if not hasattr(self.ui, "statisticsWidget"):
@@ -3277,6 +3305,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
             logging.error(traceback.format_exc())
 
+    @indicatesWorking
     def resultsExperimentChanged(self):
         self.clearPlot(self.ui.resultsExperiment_plot)
         self.clearPlot(self.ui.resultsExperimentSeparatedPeaks_plot)
@@ -3367,6 +3396,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         # Update sample peaks tab
         self.updateSamplePeaksTab(plotItems)
 
+    @indicatesWorking
     def _renderExperimentEICs(self, plotItems):
         """Draw the raw XICs, separated peaks and MS1 scan plots of the given feature pairs (loaded raw data required)."""
         definedGroups = self.getAllSampleGroups()
@@ -3820,6 +3850,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         return ("found %d / %d / %d" % (nFound, nNative, nLabeled), "RSD %% %s / %s" % (rsd(areasN), rsd(areasL)))
 
+    @indicatesWorking
     def updateExperimentAbundancePlot(self, plotItems):
         self.clearPlot(self.ui.resultsExperimentAbundance_plot)
         if not plotItems or not hasattr(self, "experimentResults") or self.experimentResults is None:
@@ -4132,6 +4163,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                 forms[num] = s
         return forms
 
+    @indicatesWorking
     def _build_msms_feature_counts(self):
         """Build a map of feature_num -> [native_count, labeled_count] counting the
         matching MS2 spectra across all loaded files."""
@@ -4350,6 +4382,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
     def _refreshIsotopicPatternTab(self, *args):
         self.updateIsotopicPatternTab(self._getSelectedExperimentPlotItems())
 
+    @indicatesWorking
     def updateIsotopicPatternTab(self, plotItems):
         """Populate the isotopic pattern tab: a per-group boxplot of the isotopolog
         areas (M, M+1, ..., M') and a table of the M/M' isotopic enrichment values."""
@@ -4633,6 +4666,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         table.setSortingEnabled(True)
         table.resizeColumnsToContents()
 
+    @indicatesWorking
     def updateSamplePeaksTab(self, plotItems):
         """Prepare data for per-sample peak plots and render the first page."""
         # Cache data for pagination
@@ -4663,6 +4697,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         self._renderSamplePeaksPage()
 
+    @indicatesWorking
     def _renderSamplePeaksPage(self):
         """Render the current page of per-sample peak subplots."""
         try:
@@ -4952,6 +4987,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.loadSettingsFile(settingsFile)
 
     # load settings from key-value pair file
+    @indicatesWorking
     def loadSettingsFile(self, settingsFile, checkExperimentType=True, silent=False):
         if len(settingsFile) > 0:
             sett = QtCore.QSettings(settingsFile, QtCore.QSettings.IniFormat)
@@ -5391,6 +5427,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.saveSettingsFile(settingsFile)
 
     # save currently loaded settings to key-value pair file
+    @indicatesWorking
     def saveSettingsFile(self, settingsFile, clear=True):
         if len(settingsFile) > 0:
             sett = QtCore.QSettings(settingsFile, QtCore.QSettings.IniFormat)
@@ -5783,6 +5820,10 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         threading.Thread(target=_runner, daemon=True).start()
 
     def runProcess(self, dontSave=False, askStarting=True):
+        with self.working():
+            return self._runProcess(dontSave=dontSave, askStarting=askStarting)
+
+    def _runProcess(self, dontSave=False, askStarting=True):
         self.terminateJobs = False
 
         self.closeCurrentOpenResultsFile()
@@ -7369,6 +7410,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.currentOpenRawFile.freeMe()
             self.currentOpenRawFile = None
 
+    @indicatesWorking
     def openFileAsCurrentOpenResultsFile(self, file):
         db_path = file + getDBSuffix()
         if os.path.exists(db_path) and os.path.isfile(db_path):
@@ -7380,6 +7422,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         else:
             return False
 
+    @indicatesWorking
     def selectedResultChanged(self, ind):
         self.ui.res_ExtractedData.clear()
         self.ui.chromPeakName.setText("")
@@ -8524,6 +8567,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         return None
 
+    @indicatesWorking
     def selectedResChanged(self):
         annotationPPM = self.ui.doubleSpinBox_isotopologAnnotationPPM.value()
 
@@ -11935,6 +11979,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         return msms_by_feature
 
+    @indicatesWorking
     def updateMSMSList_exp(self, selectedItems):
         """Filter and populate MSMS spectra table for experimental results panel"""
 
@@ -12319,6 +12364,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             arr = np.asarray(scores, dtype=float)
             label.setText(f"<b>Selected spectra similarity ({algorithm_name})\nn={len(scans)}:</b> min={arr.min():.3f}, mean={arr.mean():.3f}, max={arr.max():.3f} (pairs={len(scores)})")
 
+    @indicatesWorking
     def updatePeakDetailsTab(self, plotItems):
         """Populate the peak details tab tables for the selected features."""
 
@@ -13463,6 +13509,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             "scope": "filtered" if scope_filtered.isChecked() else "all",
         }
 
+    @indicatesWorking
     def _show_similar_spectra_for_scan(self, reference_scan):
         """Search all loaded MS/MS spectra for spectra similar to ``reference_scan``
         (using ModifiedCosineHungarian, ignoring precursor m/z) and show the matches
@@ -13798,6 +13845,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         return counts
 
+    @indicatesWorking
     def _generateInclusionLists(self):
         """Show a dialog to configure and export targeted inclusion lists from the experiment results."""
         if not hasattr(self, "experimentResults") or self.experimentResults is None or self.experimentResults.db_con is None:
@@ -14041,6 +14089,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         else:
             QtWidgets.QMessageBox.information(self, "Generate Inclusion Lists", "No features matched the selected criteria.")
 
+    @indicatesWorking
     def _export_exp_msms_mgf(self, _checked=False, output_folder=None):
         """Export filtered MSMS spectra from all features to MGF file.
 
@@ -14446,6 +14495,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         except Exception as e:
             QtWidgets.QMessageBox.critical(self, "Export MS/MS error", f"Failed to export: {str(e)}")
 
+    @indicatesWorking
     def _export_msms_mgf(self):
         rows = list(self._iter_exp_msms_rows())
         if len(rows) == 0:
@@ -14634,6 +14684,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         QtWidgets.QMessageBox.information(self, "MS/MS export", "Exported:\n" + "\n".join(written_files))
 
+    @indicatesWorking
     def _show_msms_overview(self):
         rows = list(self._iter_exp_msms_rows())
         by_feature = defaultdict(lambda: {"native": 0, "labeled": 0})
@@ -14680,6 +14731,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         layout.addWidget(canvas)
         dlg.exec()
 
+    @indicatesWorking
     def _compute_msms_filtered_matches(self, rows):
         """Match all loaded MS/MS scans against the given feature rows using the same
         filter parameters as the experiment "Show options" (RT window around the
@@ -14922,6 +14974,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             "per_sample_stats": per_sample_stats,
         }
 
+    @indicatesWorking
     def _showMSMSPrecursorOverview(self):
         """Show an overview of the currently filtered MSMS precursor spectra.
 
@@ -15498,6 +15551,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             plt.fig.tight_layout()
         plt.canvas.draw()
 
+    @indicatesWorking
     def multipleFilesPlotAdd(self):
         if self.ui.pl2A.pictureShown:
             self.clearPlot(self.ui.pl2A)
@@ -16579,9 +16633,9 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
     def _ask_msms_import_filter_options(self):
         """Ask the user for the MS/MS filter-string regex and import scope to use while
         loading raw LC-HRMS files. Returns (pattern, mode) where mode is "matching"
-        (discard non-matching MS2 spectra at import time) or "all" (import every MS2
-        spectrum, but keep the "Show options" filter in sync). Returns (None, None)
-        if the user cancels the dialog."""
+        (discard non-matching MS2 spectra at import time, pattern is the user's regex)
+        or "all" (import every MS2 spectrum, pattern is empty so that no filter is
+        applied afterwards either). Returns (None, None) if the user cancels the dialog."""
         dlg = QtWidgets.QDialog(self)
         dlg.setWindowTitle("MS/MS filter string")
         form = QtWidgets.QFormLayout(dlg)
@@ -16598,6 +16652,8 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         mode_all = QtWidgets.QRadioButton("Import all MS/MS spectra")
         mode_filtered = QtWidgets.QRadioButton("Import only MS/MS spectra matching the filter string")
         mode_all.setChecked(True)
+        regex_edit.setEnabled(False)
+        mode_filtered.toggled.connect(regex_edit.setEnabled)
         mode_group = QtWidgets.QButtonGroup(dlg)
         mode_group.addButton(mode_all)
         mode_group.addButton(mode_filtered)
@@ -16612,8 +16668,11 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         if dlg.exec() != QtWidgets.QDialog.Accepted:
             return None, None
 
-        return str(regex_edit.text()).strip(), ("matching" if mode_filtered.isChecked() else "all")
+        if mode_filtered.isChecked():
+            return str(regex_edit.text()).strip(), "matching"
+        return "", "all"
 
+    @indicatesWorking
     def loadAllSamples(self, selectedMZs=None, ppm=25.0):
         from .utilities import RunImapUnordered
 
@@ -16698,6 +16757,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
     def showCustomFeature(self):
         self.resultsExperimentChangedNew(askForFeature=True)
 
+    @indicatesWorking
     def resultsExperimentChangedNew(self, askForFeature=False):
         if not askForFeature and len(self.ui.resultsExperiment_TreeWidget.selectedItems()) == 0:
             return
@@ -17314,6 +17374,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         selectedItems = self.ui.resultsExperiment_TreeWidget.selectedItems()
         self.updateMSMSList_exp(selectedItems)
 
+    @indicatesWorking
     def exportAsPDF(self, pdfFile=None):
         experimentalGroups = self.getAllSampleGroups()
 
@@ -17533,6 +17594,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         else:
             event.ignore()
 
+    @indicatesWorking
     def dropEvent(self, event):
         if event.mimeData().hasUrls:
             event.setDropAction(QtCore.Qt.CopyAction)
@@ -17652,12 +17714,14 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         else:
             event.ignore()
 
+    @indicatesWorking
     def loadAvailableSettingsFile(self, file):
         try:
             self.loadSettingsFile(file)
         except Exception:
             pass
 
+    @indicatesWorking
     def addDB(self, events):
         dbFiles, _filter = QtWidgets.QFileDialog.getOpenFileNames(
             caption="Select database file(s)",
@@ -17747,6 +17811,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             return "msp"
         return "mgf"
 
+    @indicatesWorking
     def _add_library_files(self, file_type):
         from .MSMS import mgfLibrary
 
@@ -18075,6 +18140,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         diag = IsotopePatternExplorerDialog(parent=self)
         diag.exec()
 
+    @indicatesWorking
     def importSiriusResults(self, events=None):
         """Import the summary tsv files of a SIRIUS session (one folder per used polarity) into the
         '5_Annotated_Compounds' / '5_Annotated_SumFormulas' sheets of the experiment results file."""
@@ -18098,6 +18164,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         self._importSiriusFolders(resFile, folders)
 
+    @indicatesWorking
     def _importSiriusFolders(self, resFile, folders):
         """Ask for the labeling filter and import the SIRIUS summary files of the given folders (polarity -> folder or list of folders)."""
         from .mePyGuis.QScrollableMessageBox import QScrollableMessageBox
@@ -18164,6 +18231,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         if reloadResults:
             self.loadGroupsResultsFile(resFile)
 
+    @indicatesWorking
     def runSiriusAnnotation(self, events=None):
         """Export the MS/MS spectra, fix them and run SIRIUS on them, then import the SIRIUS results into the results file."""
         from pathlib import Path
@@ -18364,10 +18432,12 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         progress.setValue(0)
         progress.show()
         QtWidgets.QApplication.processEvents()
+        self.showWorking()
 
         worker = _DBTestWorker(dbFiles, parent=self)
 
         def _on_finished(results):
+            self.hideWorking()
             progress.close()
             self._showDBTestResults(results)
 
@@ -18694,6 +18764,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             result[(num, form)] = entry
         return result
 
+    @indicatesWorking
     def _saveFBMNClusters(self, assignments):
         """Write the FBMN cluster ids ({Num: label}) to the 'FBMN_cluster' column of the loaded results sheet
         and the network (parameters, clusters with nodes and edges as JSON) to the FBMN network sheet."""
@@ -18787,6 +18858,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             return None
         return max(candidates, key=lambda scan: float(getattr(scan, "precursor_intensity", 0.0)))
 
+    @indicatesWorking
     def _updateFeatureAnnotationsPanel(self, plotItems):
         """Refresh the "Feature annotations" panel for the single currently-selected feature
         (cleared if zero or more than one feature is selected, or no annotation sheets exist)."""
@@ -19064,6 +19136,11 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.setupUi(self)
         self.setWindowTitle("MetExtract II - %s" % module)
         self._setupDockLayout()
+
+        # activity indicator in the top-right corner of the menu bar
+        self._workingIndicator = WorkingIndicator(self.ui.menuBar)
+        self.ui.menuBar.setCornerWidget(self._workingIndicator, QtCore.Qt.TopRightCorner)
+        installInputHooks(self._workingIndicator)
 
         # Install relative-intensity bar delegate on column 0 of both result trees
         self._relative_bar_delegate_sample = _RelativeBarDelegate(self)
