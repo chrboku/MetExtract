@@ -21,6 +21,8 @@ from scipy.optimize import linear_sum_assignment
 from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtCore import Signal
 
+from .plotPopup import attach_plot_popup
+
 try:
     from matchms import Spectrum as MatchmsSpectrum
     from matchms.filtering import normalize_intensities as matchms_normalize_intensities
@@ -228,14 +230,10 @@ class _MirrorDialog(QtWidgets.QDialog):
         self.fig = Figure((10.0, 6.5), dpi=90, facecolor="white")
         self.canvas = FigureCanvas(self.fig)
         self.toolbar = NavigationToolbar(self.canvas, self)
-        top_row = QtWidgets.QHBoxLayout()
-        top_row.addWidget(self.toolbar)
         self.sqrt_check = QtWidgets.QCheckBox("Square-root intensity axis")
         self.sqrt_check.setChecked(sqrt_axis)
         self.sqrt_check.toggled.connect(self._redraw)
-        top_row.addWidget(self.sqrt_check)
-        top_row.addStretch(1)
-        layout.addLayout(top_row)
+        attach_plot_popup(self.canvas, self.toolbar, [self.sqrt_check])
         if controls is not None:
             layout.addWidget(controls)
         hint = QtWidgets.QLabel("Hover a fragment for its m/z and intensity; click to pin/unpin the annotation. Mouse wheel: zoom m/z (Shift+wheel: intensity); right-button drag: pan.")

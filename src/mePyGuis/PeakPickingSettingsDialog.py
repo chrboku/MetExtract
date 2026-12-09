@@ -272,6 +272,8 @@ class PeakPickingSettingsDialog(QtWidgets.QDialog):
             from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
             from matplotlib.figure import Figure
 
+            from .plotPopup import attach_plot_popup
+
             self._has_matplotlib = True
             self._eic_figure = Figure()
             self._eic_canvas = FigureCanvasQTAgg(self._eic_figure)
@@ -296,7 +298,7 @@ class PeakPickingSettingsDialog(QtWidgets.QDialog):
             plot_vbox = QtWidgets.QVBoxLayout(plot_container)
             plot_vbox.setContentsMargins(0, 0, 0, 0)
             plot_vbox.setSpacing(0)
-            plot_vbox.addWidget(self._eic_toolbar)
+            attach_plot_popup(self._eic_canvas, self._eic_toolbar)
 
             self._eic_scroll = QtWidgets.QScrollArea()
             self._eic_scroll.setWidgetResizable(True)

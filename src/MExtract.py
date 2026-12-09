@@ -72,6 +72,7 @@ from .mePyGuis.annotationBrowser import AnnotationBrowserWidget
 from .mePyGuis.activityBar import ActivityBar, PANEL_COLORS, PANEL_STYLES, hide_dock_tab_bars_style
 from .mePyGuis.fbmnTab import NETWORK_SHEET as FBMN_NETWORK_SHEET
 from .mePyGuis.fbmnTab import FBMNWidget
+from .mePyGuis.plotPopup import attach_plot_popup
 from .mePyGuis.pinnedFeatureWindow import PinnedFeatureWindow, PinnedUiProxy, make_popout_icon, POPOUT_COLOR
 from .mePyGuis.libraryCache import LibraryCache
 from .MetExtractII_Main import MetExtractVersion
@@ -622,6 +623,8 @@ class FlowLayout(QtWidgets.QLayout):
         rightEdge = rect.right() - margins.right()
 
         for item in self._items:
+            if item.isEmpty():
+                continue
             hint = item.sizeHint()
             nextX = x + hint.width() + self._hSpacing
             if nextX - self._hSpacing > rightEdge and lineHeight > 0:
@@ -13188,6 +13191,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         mirror.fig = Figure((5.0, 3.0), dpi=80, facecolor="white")
         mirror.canvas = FigureCanvas(mirror.fig)
         mirror.axes = mirror.fig.add_subplot(111)
+        attach_plot_popup(mirror.canvas)
         layout.addWidget(mirror.canvas, 1)
 
         cosine = self._get_msms_similarity_algorithm(algorithm_name, mz_tolerance)
@@ -13677,7 +13681,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         plot_container = QtWidgets.QWidget()
         plot_container_layout = QtWidgets.QVBoxLayout(plot_container)
         plot_container_layout.setContentsMargins(0, 0, 0, 0)
-        plot_container_layout.addWidget(plot_obj.mpl_toolbar)
+        attach_plot_popup(plot_obj.canvas, plot_obj.mpl_toolbar)
         plot_container_layout.addWidget(plot_obj.canvas, 1)
         splitter.addWidget(plot_container)
         splitter.setSizes([420, 630])
@@ -14729,6 +14733,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         ax.set_ylabel("MS/MS scan count")
         ax.legend(loc="upper right")
         fig.tight_layout()
+        attach_plot_popup(canvas)
         layout.addWidget(canvas)
         dlg.exec()
 
@@ -15082,7 +15087,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         plot.fig = Figure((10.0, 6.5), dpi=80, facecolor="white")
         plot.canvas = FigureCanvas(plot.fig)
         plot.mpl_toolbar = NavigationToolbar(plot.canvas, dlg)
-        layout.addWidget(plot.mpl_toolbar)
+        attach_plot_popup(plot.canvas, plot.mpl_toolbar)
         layout.addWidget(plot.canvas, 1)
 
         axFrag = plot.fig.add_subplot(2, 2, 1)
@@ -15245,6 +15250,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                 hist_plot = QtCore.QObject()
                 hist_plot.fig = Figure((10.0, 3.2 * hist_rows), dpi=80, facecolor="white")
                 hist_plot.canvas = FigureCanvas(hist_plot.fig)
+                attach_plot_popup(hist_plot.canvas)
                 layout.addWidget(hist_plot.canvas, 1)
                 for idx, type_key in enumerate(type_keys):
                     scores = pooled_scores_by_type[type_key]
@@ -18543,9 +18549,11 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         # nested dockable area too, so its panels can likewise be tabbed, split or shown
         # side by side, freely arranged within the "Experiment results" pane.
         self._splitSeparatedPeaksTab()
-        self._wrapRowInCollapsibleFlowLayout(self.ui.horizontalLayout_abundance_controls, "visualization options")
+        # The view options of these plots are shown in the plots' right-click popups (see the plot
+        # setup in __init__); only the isotopic pattern plot keeps its collapsible options row
+        self._detachRowFromLayout(self.ui.horizontalLayout_abundance_controls)
         self._wrapRowInCollapsibleFlowLayout(self.ui.horizontalLayout_isotopic_pattern_controls, "visualization options")
-        self._wrapRowInCollapsibleFlowLayout(self.ui.horizontalLayout_sample_peaks_nav, "visualization options")
+        self._detachRowFromLayout(self.ui.horizontalLayout_sample_peaks_nav)
         self.ui.gridLayout_sample_peaks.setRowStretch(0, 0)
         self.ui.gridLayout_sample_peaks.setRowStretch(1, 1)
         self._rearrangeIsotopicPatternPanel()
@@ -18966,10 +18974,8 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         separatedPeaksPage = QtWidgets.QWidget()
         separatedPeaksLayout = QtWidgets.QVBoxLayout(separatedPeaksPage)
         separatedPeaksLayout.setContentsMargins(4, 4, 4, 4)
-        controlsRow = QtWidgets.QWidget()
-        controlsRow.setLayout(self.ui.horizontalLayout_22)
-        controlsSection = self._makeCollapsibleSection(controlsRow, "peak-separation options")
-        separatedPeaksLayout.addWidget(controlsSection, 0)
+        # the "Separate according to"/"Shift" controls are shown in the plot's right-click popup
+        self._detachRowFromLayout(self.ui.horizontalLayout_22)
         separatedPeaksLayout.addWidget(self.ui.resultsExperiment_widget, 1)
 
         isotopePatternsPage = QtWidgets.QWidget()
@@ -18980,6 +18986,18 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         insertIndex = tabWidget.indexOf(self.ui.tab_6)
         tabWidget.insertTab(insertIndex, separatedPeaksPage, "Separated peaks")
         tabWidget.insertTab(insertIndex + 1, isotopePatternsPage, "MS1 isotope patterns")
+
+    def _detachRowFromLayout(self, rowLayout):
+        """Remove *rowLayout* (a row of controls) from the layout it sits in and release its
+        widgets, so they can be placed elsewhere (e.g. in a plot's right-click popup)."""
+        parentLayout = rowLayout.parent()
+        if isinstance(parentLayout, QtWidgets.QLayout):
+            parentLayout.removeItem(rowLayout)
+        while rowLayout.count():
+            widget = rowLayout.takeAt(0).widget()
+            if widget is not None:
+                widget.setParent(None)
+        rowLayout.deleteLater()
 
     def _wrapRowInCollapsibleFlowLayout(self, oldLayout, label):
         """Rebuild the QHBoxLayout *oldLayout* as a `FlowLayout` (so it wraps onto
@@ -19705,7 +19723,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         vbox = QtWidgets.QVBoxLayout()
         vbox.addWidget(self.ui.pl_tic.canvas)
-        vbox.addWidget(self.ui.pl_tic.mpl_toolbar)
+        attach_plot_popup(self.ui.pl_tic.canvas, self.ui.pl_tic.mpl_toolbar)
         self.ui.ticVisualisationWidget.setLayout(vbox)
 
         # Setup first plot
@@ -19722,7 +19740,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.pl1.mpl_toolbar = NavigationToolbar(self.ui.pl1.canvas, self.ui.visualizationWidget)
 
         vbox = QtWidgets.QVBoxLayout()
-        vbox.addWidget(self.ui.pl1.mpl_toolbar)
+        attach_plot_popup(self.ui.pl1.canvas, self.ui.pl1.mpl_toolbar)
         vbox.addWidget(self.ui.pl1.canvas)
         self.ui.visualizationWidget.setLayout(vbox)
 
@@ -19741,7 +19759,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.pl2A.pictureShown = False
 
         vbox = QtWidgets.QVBoxLayout()
-        vbox.addWidget(self.ui.pl2A.mpl_toolbar)
+        attach_plot_popup(self.ui.pl2A.canvas, self.ui.pl2A.mpl_toolbar)
         vbox.addWidget(self.ui.pl2A.canvas)
         self.ui.pl2AWidget.setLayout(vbox)
 
@@ -19759,7 +19777,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.pl2B.pictureShown = False
 
         vbox = QtWidgets.QVBoxLayout()
-        vbox.addWidget(self.ui.pl2B.mpl_toolbar)
+        attach_plot_popup(self.ui.pl2B.canvas, self.ui.pl2B.mpl_toolbar)
         vbox.addWidget(self.ui.pl2B.canvas)
         self.ui.pl2BWidget.setLayout(vbox)
 
@@ -19777,7 +19795,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.pl3.mpl_toolbar = NavigationToolbar(self.ui.pl3.canvas, self.ui.visualizationWidget3)
 
         vbox = QtWidgets.QVBoxLayout()
-        vbox.addWidget(self.ui.pl3.mpl_toolbar)
+        attach_plot_popup(self.ui.pl3.canvas, self.ui.pl3.mpl_toolbar)
         vbox.addWidget(self.ui.pl3.canvas)
         self.ui.visualizationWidget3.setLayout(vbox)
 
@@ -19792,7 +19810,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.plMSMS.mpl_toolbar = NavigationToolbar(self.ui.plMSMS.canvas, self.ui.plMSMSWidget)
 
         vbox = QtWidgets.QVBoxLayout()
-        vbox.addWidget(self.ui.plMSMS.mpl_toolbar)
+        attach_plot_popup(self.ui.plMSMS.canvas, self.ui.plMSMS.mpl_toolbar)
         vbox.addWidget(self.ui.plMSMS.canvas)
         self.ui.plMSMSWidget.setLayout(vbox)
 
@@ -19811,7 +19829,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self._setup_sample_line_hover(self.ui.resultsExperiment_plot)
 
         vbox = QtWidgets.QVBoxLayout()
-        vbox.addWidget(self.ui.resultsExperiment_plot.mpl_toolbar)
+        attach_plot_popup(self.ui.resultsExperiment_plot.canvas, self.ui.resultsExperiment_plot.mpl_toolbar)
         vbox.addWidget(self.ui.resultsExperiment_plot.canvas)
         self.ui.resultsExperimentSeparatedPeaks_widget.setLayout(vbox)
 
@@ -19837,7 +19855,14 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self._setup_sample_line_hover(self.ui.resultsExperimentSeparatedPeaks_plot)
 
         vbox = QtWidgets.QVBoxLayout()
-        vbox.addWidget(self.ui.resultsExperimentSeparatedPeaks_plot.mpl_toolbar)
+        attach_plot_popup(
+            self.ui.resultsExperimentSeparatedPeaks_plot.canvas,
+            self.ui.resultsExperimentSeparatedPeaks_plot.mpl_toolbar,
+            [
+                [self.ui.label_5, self.ui.comboBox_separatePeaks],
+                [self.ui.label_separatePeaksShift, self.ui.doubleSpinBox_separatePeaksShift],
+            ],
+        )
         vbox.addWidget(self.ui.resultsExperimentSeparatedPeaks_plot.canvas)
         self.ui.resultsExperiment_widget.setLayout(vbox)
 
@@ -19862,7 +19887,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         )
 
         vbox = QtWidgets.QVBoxLayout()
-        vbox.addWidget(self.ui.resultsExperimentMSScanPeaks_plot.mpl_toolbar)
+        attach_plot_popup(self.ui.resultsExperimentMSScanPeaks_plot.canvas, self.ui.resultsExperimentMSScanPeaks_plot.mpl_toolbar)
         vbox.addWidget(self.ui.resultsExperimentMSScanPeaks_plot.canvas)
         self.ui.resultsExperimentMSScan_widget.setLayout(vbox)
 
@@ -19882,7 +19907,16 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         )
 
         vbox = QtWidgets.QVBoxLayout()
-        vbox.addWidget(self.ui.resultsExperimentAbundance_plot.mpl_toolbar)
+        attach_plot_popup(
+            self.ui.resultsExperimentAbundance_plot.canvas,
+            self.ui.resultsExperimentAbundance_plot.mpl_toolbar,
+            [
+                [self.ui.label_abundance_visualization, self.ui.comboBox_abundancePlotType],
+                [self.ui.label_abundance_valuetype, self.ui.comboBox_abundanceValueType],
+                [self.ui.label_abundance_scale, self.ui.comboBox_abundanceScale],
+                [self.ui.label_abundance_scaling, self.ui.comboBox_abundanceScalingMode],
+            ],
+        )
         vbox.addWidget(self.ui.resultsExperimentAbundance_plot.canvas)
         self.ui.resultsExperimentAbundance_widget.setLayout(vbox)
 
@@ -19902,7 +19936,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         )
 
         vbox = QtWidgets.QVBoxLayout()
-        vbox.addWidget(self.ui.resultsExperimentIsotopicPattern_plot.mpl_toolbar)
+        attach_plot_popup(self.ui.resultsExperimentIsotopicPattern_plot.canvas, self.ui.resultsExperimentIsotopicPattern_plot.mpl_toolbar)
         vbox.addWidget(self.ui.resultsExperimentIsotopicPattern_plot.canvas)
         self.ui.resultsExperimentIsotopicPattern_widget.setLayout(vbox)
 
@@ -19917,7 +19951,17 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.ui.resultsExperimentSamplePeaks_widget,
         )
         vbox_sp = QtWidgets.QVBoxLayout()
-        vbox_sp.addWidget(self.ui.resultsExperimentSamplePeaks_plot.mpl_toolbar)
+        attach_plot_popup(
+            self.ui.resultsExperimentSamplePeaks_plot.canvas,
+            self.ui.resultsExperimentSamplePeaks_plot.mpl_toolbar,
+            [
+                [self.ui.pushButton_samplePeaksPrev, self.ui.label_samplePeaksPage, self.ui.pushButton_samplePeaksNext],
+                [self.ui.label_samplePeaksRows, self.ui.spinBox_samplePeaksRows, self.ui.label_samplePeaksCols, self.ui.spinBox_samplePeaksCols],
+                [self.ui.label_samplePeaksNorm, self.ui.comboBox_samplePeaksNorm],
+                self.ui.checkBox_samplePeaksLabeledNegative,
+                self.ui.checkBox_samplePeaksLabeledNormSeparately,
+            ],
+        )
         vbox_sp.addWidget(self.ui.resultsExperimentSamplePeaks_plot.canvas)
         self.ui.resultsExperimentSamplePeaks_widget.setLayout(vbox_sp)
 
@@ -19942,13 +19986,12 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.expFeatureMapSizeCombo = QtWidgets.QComboBox()
         self.ui.expFeatureMapSizeCombo.addItems(["Average peak area", "Number of MSMS spectra", "Found in n samples"])
         self.ui.expFeatureMapSizeCombo.currentIndexChanged.connect(lambda _: self._buildFeatureMap() if self.ui.expFeatureMapContainer.isVisible() else None)
-        ctrl_row = QtWidgets.QHBoxLayout()
-        ctrl_row.addWidget(self.ui.expFeatureMapSizeLabel)
-        ctrl_row.addWidget(self.ui.expFeatureMapSizeCombo)
-        ctrl_row.addStretch(1)
+        attach_plot_popup(
+            self.ui.expFeatureMap_plot.canvas,
+            self.ui.expFeatureMap_plot.mpl_toolbar,
+            [[self.ui.expFeatureMapSizeLabel, self.ui.expFeatureMapSizeCombo]],
+        )
         vbox_fm = QtWidgets.QVBoxLayout()
-        vbox_fm.addWidget(self.ui.expFeatureMap_plot.mpl_toolbar)
-        vbox_fm.addLayout(ctrl_row)
         vbox_fm.addWidget(self.ui.expFeatureMap_plot.canvas)
         self.ui.expFeatureMapContainer.setLayout(vbox_fm)
 
@@ -19961,7 +20004,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.plMSMS_exp.mpl_toolbar = NavigationToolbar(self.ui.plMSMS_exp.canvas, self.ui.plMSMSWidget_exp)
 
         vbox = QtWidgets.QVBoxLayout()
-        vbox.addWidget(self.ui.plMSMS_exp.mpl_toolbar)
+        attach_plot_popup(self.ui.plMSMS_exp.canvas, self.ui.plMSMS_exp.mpl_toolbar)
         vbox.addWidget(self.ui.plMSMS_exp.canvas)
         self.ui.plMSMSWidget_exp.setLayout(vbox)
 
@@ -20055,26 +20098,24 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.msms_SpectraList.customContextMenuRequested.connect(lambda pos: self._show_msms_context_menu(self.ui.msms_SpectraList, pos))
         self.ui.msms_SpectraList_exp.customContextMenuRequested.connect(lambda pos: self._show_msms_context_menu(self.ui.msms_SpectraList_exp, pos))
 
-        # Additional MS/MS controls in experiment-results tab (flow-wrapped so they
-        # remain usable when the panel is narrowed instead of clipping the table)
-        self.ui.msms_controls_exp = FlowLayout(hSpacing=6, vSpacing=4)
+        # Additional MS/MS controls of the experiment results: shown in the MS/MS plot's right-click popup
         self.ui.btn_msms_similarity_native = QtWidgets.QPushButton("Native similarity")
         self.ui.btn_msms_similarity_labeled = QtWidgets.QPushButton("Labeled similarity")
         self.ui.btn_msms_overview = QtWidgets.QPushButton("MS/MS overview")
         self.ui.btn_msms_export_mgf = QtWidgets.QPushButton("Export MGF")
         self.ui.btn_msms_filter_strings = QtWidgets.QPushButton("Show filter strings")
-        self.ui.msms_controls_exp.addWidget(self.ui.btn_msms_similarity_native)
-        self.ui.msms_controls_exp.addWidget(self.ui.btn_msms_similarity_labeled)
-        self.ui.msms_controls_exp.addWidget(self.ui.btn_msms_overview)
-        self.ui.msms_controls_exp.addWidget(self.ui.btn_msms_export_mgf)
-        self.ui.msms_controls_exp.addWidget(self.ui.btn_msms_filter_strings)
-        _msmsControlsContent = QtWidgets.QWidget()
-        _msmsControlsContent.setLayout(self.ui.msms_controls_exp)
-        _msmsControlsSection = self._makeCollapsibleSection(_msmsControlsContent, "buttons")
-        self.ui.verticalLayout_msms_exp.insertWidget(1, _msmsControlsSection)
         self.ui.checkBox_msms_sqrt_exp = QtWidgets.QCheckBox("Square-root intensity axis")
         self.ui.checkBox_msms_sqrt_exp.toggled.connect(lambda _checked: self.plotSelectedMSMSSpectra_exp())
-        self.ui.verticalLayout_msms_exp.insertWidget(2, self.ui.checkBox_msms_sqrt_exp)
+        _msmsPopup = self.ui.plMSMS_exp.canvas.plot_popup
+        _msmsPopup.add_rows(
+            [
+                [self.ui.btn_msms_similarity_native, self.ui.btn_msms_similarity_labeled],
+                [self.ui.btn_msms_overview, self.ui.btn_msms_export_mgf],
+                self.ui.btn_msms_filter_strings,
+            ],
+            hide_on_click=True,
+        )
+        _msmsPopup.add_rows([self.ui.checkBox_msms_sqrt_exp])
         self.ui.btn_msms_similarity_native.clicked.connect(lambda: self._show_msms_similarity_dialog("native"))
         self.ui.btn_msms_similarity_labeled.clicked.connect(lambda: self._show_msms_similarity_dialog("labeled"))
         self.ui.btn_msms_overview.clicked.connect(self._show_msms_overview)
@@ -20088,7 +20129,24 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.popOutFeature_pushButton.setIconSize(QtCore.QSize(16, 16))
         self.ui.popOutFeature_pushButton.setToolTip("Open the plots of the selected feature pair in a separate window. The window keeps this feature when another feature pair is selected in the Experiment results.")
         self.ui.popOutFeature_pushButton.setStyleSheet(f"QPushButton {{ background-color: {POPOUT_COLOR}; color: white; font-weight: bold; border: 1px solid #CC7000; border-radius: 3px; }}QPushButton:hover {{ background-color: #FFA133; }}QPushButton:pressed {{ background-color: #E07B00; }}")
-        self.ui.horizontalLayout_12.addWidget(self.ui.popOutFeature_pushButton)
+        # "Show custom feature" and "Pop out feature" stay visible above the feature list; "Show options"
+        # moves into the "Show tools" section
+        optionsRow = self.ui.horizontalLayout_12
+        self.ui.exp_right_layout.removeItem(optionsRow)
+        while optionsRow.count():
+            optionsRow.takeAt(0)
+        optionsRow.deleteLater()
+        for toolButton in (self.ui.pushButton_showOptions3, self.ui.pushButton_hideOptions3):
+            self.ui.expFilterToggleLayout.addWidget(toolButton)
+        self.ui.pushButton_showOptions3.show()  # "Hide options" only appears once the options are shown
+        featureActionsRow = QtWidgets.QWidget()
+        featureActionsLayout = FlowLayout(hSpacing=4, vSpacing=4)
+        featureActionsRow.setLayout(featureActionsLayout)
+        for actionButton in (self.ui.showCustomFeature_pushButton, self.ui.popOutFeature_pushButton):
+            featureActionsLayout.addWidget(actionButton)
+            actionButton.show()
+        featureActionsRow.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Minimum)
+        self.ui.exp_left_layout.insertWidget(0, featureActionsRow)
         self.ui.popOutFeature_pushButton.clicked.connect(self._popOutSelectedFeature)
 
         self.ui.checkBox_expPeakArea.setVisible(False)

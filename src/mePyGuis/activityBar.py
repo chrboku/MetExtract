@@ -170,7 +170,7 @@ def panel_button_style(color_hex: str) -> str:
 
 def hide_dock_tab_bars_style(main_window_object_name: str) -> str:
     """Style sheet that collapses the built-in tab strip of tabbed dock widgets (the activity bar replaces it)."""
-    return f"QMainWindow#{main_window_object_name} > QTabBar {{ max-height: 0px; min-height: 0px; }}"
+    return f"QMainWindow#{main_window_object_name} > QTabBar {{ max-height: 0px; min-height: 0px; }}QMainWindow#{main_window_object_name} > QTabBar::tab {{ height: 0px; min-height: 0px; max-height: 0px; padding: 0px; margin: 0px; border: none; }}"
 
 
 class ActivityBar(QtWidgets.QToolBar):

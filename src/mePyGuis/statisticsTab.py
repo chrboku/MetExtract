@@ -46,6 +46,7 @@ from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as Navigatio
 from matplotlib.figure import Figure
 from matplotlib.widgets import RectangleSelector
 from scipy.cluster.hierarchy import dendrogram
+from .plotPopup import attach_plot_popup
 from .wheel_safe_widgets import CtrlWheelComboBox
 from .statisticsModule import DataQualityAnalysis, MultivariateAnalysis, SelectionManager, StatisticsData, UnivariateAnalysis
 
@@ -430,7 +431,8 @@ class MultiVolcanoWidget(QWidget):
         self.fig = Figure(figsize=(10, 8), dpi=100)
         self.canvas = FigureCanvas(self.fig)
         self.toolbar = NavigationToolbar(self.canvas, self)
-        outer_layout.addWidget(self.toolbar)
+        # CTRL extends the selection on the volcano plots, so it must not switch to pan/zoom
+        attach_plot_popup(self.canvas, self.toolbar, ctrl_pan_zoom=False)
         outer_layout.addWidget(self.canvas)
 
         self.subplots: List[Dict[str, Any]] = []  # {"ax", "title", "volcano_data", "rect_selector"}
@@ -1229,7 +1231,7 @@ class StatisticsTabWidget(QWidget):
         _scale_plot_fonts(canvas.fig, 0.5)
         canvas.fig.tight_layout()
 
-        self.viz_layout.addWidget(toolbar)
+        attach_plot_popup(canvas, toolbar)
         self.viz_layout.addWidget(canvas)
         self.current_canvas = canvas
         self.current_toolbar = toolbar
@@ -1317,7 +1319,7 @@ class StatisticsTabWidget(QWidget):
         _scale_plot_fonts(canvas.fig, 0.5)
         canvas.fig.tight_layout()
 
-        self.viz_layout.addWidget(toolbar)
+        attach_plot_popup(canvas, toolbar)
         self.viz_layout.addWidget(canvas)
         self.current_canvas = canvas
         self.current_toolbar = toolbar
@@ -1383,7 +1385,7 @@ class StatisticsTabWidget(QWidget):
         _scale_plot_fonts(canvas.fig, 0.5)
         canvas.fig.tight_layout()
 
-        self.viz_layout.addWidget(toolbar)
+        attach_plot_popup(canvas, toolbar)
         self.viz_layout.addWidget(canvas)
         self.current_canvas = canvas
         self.current_toolbar = toolbar
@@ -1511,7 +1513,7 @@ class StatisticsTabWidget(QWidget):
             _scale_plot_fonts(canvas.fig, 0.5)
             canvas.fig.tight_layout()
 
-        self.viz_layout.addWidget(toolbar)
+        attach_plot_popup(canvas, toolbar)
         self.viz_layout.addWidget(canvas)
         self.current_canvas = canvas
         self.current_toolbar = toolbar
@@ -1633,7 +1635,7 @@ class StatisticsTabWidget(QWidget):
             _scale_plot_fonts(canvas.fig, 0.5)
             canvas.fig.tight_layout()
 
-        self.viz_layout.addWidget(toolbar)
+        attach_plot_popup(canvas, toolbar)
         self.viz_layout.addWidget(canvas)
         self.current_canvas = canvas
         self.current_toolbar = toolbar
@@ -1792,7 +1794,7 @@ class StatisticsTabWidget(QWidget):
         _scale_plot_fonts(canvas.fig, 0.5)
         canvas.fig.tight_layout()
 
-        self.viz_layout.addWidget(toolbar)
+        attach_plot_popup(canvas, toolbar)
         self.viz_layout.addWidget(canvas)
         self.current_canvas = canvas
         self.current_toolbar = toolbar
@@ -1878,7 +1880,8 @@ class StatisticsTabWidget(QWidget):
         canvas.set_volcano_data(volcano_data)
         canvas.set_id_filter(self._active_id_filter_visible_nums)
 
-        self.viz_layout.addWidget(toolbar)
+        # CTRL extends the selection on the volcano plots, so it must not switch to pan/zoom
+        attach_plot_popup(canvas, toolbar, ctrl_pan_zoom=False)
         self.viz_layout.addWidget(canvas)
         self.current_canvas = canvas
         self.current_toolbar = toolbar

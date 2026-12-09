@@ -12,6 +12,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtCore import Signal
 
 from .annotationPanel import FeatureAnnotationsPanel
+from .plotPopup import attach_plot_popup
 
 POPOUT_COLOR = "#FF8C00"
 
@@ -171,7 +172,7 @@ class PinnedFeatureWindow(QtWidgets.QWidget):
         box = QtWidgets.QGroupBox(label or "")
         box_layout = QtWidgets.QVBoxLayout(box)
         box_layout.setContentsMargins(2, 2, 2, 2)
-        box_layout.addWidget(plot.mpl_toolbar)
+        attach_plot_popup(plot.canvas, plot.mpl_toolbar)
         box_layout.addWidget(plot.canvas, 1)
         return box
 
