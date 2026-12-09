@@ -110,9 +110,20 @@
         margin-bottom: 20px;
     }
     .card.new-feature { border-top-color: var(--border-purple); }
+    .background-logo {
+        position: fixed;
+        left: 0;
+        bottom: 0;
+        width: 720px;
+        opacity: 0.18;
+        transform: translate(-30%, 20%);
+        pointer-events: none;
+        z-index: -1;
+    }
 </style>
 </head>
 <body>
+<img class="background-logo" src="./MEIcon.png" alt="">
 <div class="container">
     <img class="logo" src="logo.png" alt="MetExtract II logo">
     <h1 class="title">MetExtract II</h1>
