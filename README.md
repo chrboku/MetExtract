@@ -22,7 +22,7 @@ MetExtract consists of two modules, namely ```TracExtract``` and ```AllExtract``
 
 ## Quick Start
 ```bash
-uv run python -m src.MExtract --module MODULE
+uv run python -m src.MExtract
 ```
 
 ## Usage
@@ -30,11 +30,8 @@ uv run python -m src.MExtract --module MODULE
 ### Running the Applications
 
 ```bash
-# Main application (MExtract) - Primary metabolite extraction interface
-uv run python -m src.MExtract --module MODULE
-
-# MetExtract II Main Interface - Alternative main interface
-uv run python -m src.MetExtractII_Main
+# Main application (MExtract)
+uv run python -m src.MExtract
 ```
 
 ### Run with Command Line Parameters
@@ -43,19 +40,18 @@ uv run python -m src.MetExtractII_Main
 
 | Parameter | Short | Description | Default |
 |-----------|-------|-------------|---------|
-| `--module MODULE` | `-m` | Module to start: `TracExtract` or `AllExtract` | `TracExtract` |
 | `--exit` | `-e` | Start the application and exit immediately (for GUI debugging) | off |
 | `--help` | `-h` | Show the help message and exit | |
 
 ```bash
 # Start AllExtract
-uv run python -m src.MExtract --module AllExtract
+uv run python -m src.MExtract
 
 # Start TracExtract (default module)
-uv run python -m src.MExtract -m TracExtract
+uv run python -m src.MExtract
 
 # Start the application and exit directly (GUI debugging)
-uv run python -m src.MExtract -m TracExtract --exit
+uv run python -m src.MExtract --exit
 ```
 
 Note: Processing of group (`.grp`) files from the command line is currently not supported. Start the module as shown above and load the `.grp` file in the GUI (drag and drop it into the main window or use the menu to load a group file), then run all processing steps from the interface.

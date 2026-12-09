@@ -17505,6 +17505,9 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
     # <editor-fold desc="### Tracer Dialog">
     def setModuleUI(self, val):
+        self.ui.allExtractModuleButton.setChecked(val == METABOLOME)
+        self.ui.tracExtractModuleButton.setChecked(val == TRACER)
+
         if val == TRACER:
             self.ui.label_50.setText("TracExtract experiment")
 
@@ -17529,6 +17532,34 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.ui.useRatio.setVisible(True)
         else:
             raise Exception("undefined module provided")
+
+    def switchModule(self, val):
+        """Switch between TracExtract and AllExtract at runtime."""
+        if val == self.labellingExperiment:
+            self.setModuleUI(val)
+            return
+
+        defaults = {TRACER: "10-15, 30, 45", METABOLOME: "3-60"}
+        # only replace the isotopologue counts if the user has not changed the previous default
+        if self.ui.xCountSearch.text().strip() in (defaults[self.labellingExperiment], "12-15, 30, 45"):
+            self.ui.xCountSearch.setText(defaults[val])
+
+        self.labellingExperiment = val
+        self.setModuleUI(val)
+        self.updateVersionText()
+        logging.info("  Switched to module %s\n" % ("TracExtract" if val == TRACER else "AllExtract"))
+
+    def updateVersionText(self):
+        module = "AllExtract" if self.labellingExperiment == METABOLOME else ("TracExtract" if self.labellingExperiment == TRACER else "MetExtract")
+        try:
+            import platform
+
+            self.ui.version.versionText = "%s II %s // Python %s (%s)" % (module, MetExtractVersion, platform.python_version(), platform.architecture()[0])
+        except Exception as exc:
+            logging.info(f"Exception: {exc}")
+            traceback.print_exc()
+            self.ui.version.versionText = "%s II %s" % (module, MetExtractVersion)
+        self.ui.version.setText(self.ui.version.versionText)
 
     def showTracerEditor(self):
         tracerDialog = tracerEdit()
@@ -19506,18 +19537,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.setModuleUI(self.labellingExperiment)
 
         # display version in main interface
-        try:
-            import platform
-
-            module = "AllExtract" if self.labellingExperiment == METABOLOME else ("TracExtract" if self.labellingExperiment == TRACER else "MetExtract")
-            self.ui.version.versionText = "%s II %s // Python %s (%s)" % (module, MetExtractVersion, platform.python_version(), platform.architecture()[0])
-            self.ui.version.setText(self.ui.version.versionText)
-        except Exception as exc:
-            logging.info(f"Exception: {exc}")
-            traceback.print_exc()
-            module = "AllExtract" if self.labellingExperiment == METABOLOME else ("TracExtract" if self.labellingExperiment == TRACER else "MetExtract")
-            self.ui.version.versionText = "%s II %s" % (module, MetExtractVersion)
-            self.ui.version.setText(self.ui.version.versionText)
+        self.updateVersionText()
 
         # limit CPU usage to #cores-1 per default
         cpus = cpu_count()
@@ -19552,6 +19572,8 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.configuredTracer = ConfiguredTracer()
         self.updateTracerInfo()
         self.ui.setupTracers.clicked.connect(self.showTracerEditor)
+        self.ui.allExtractModuleButton.clicked.connect(lambda: self.switchModule(METABOLOME))
+        self.ui.tracExtractModuleButton.clicked.connect(lambda: self.switchModule(TRACER))
 
         self.ui.processIndividualFiles.toggled.connect(self.procIndFilesChanges)
         self.ui.groupResults.toggled.connect(self.groupFilesChanges)
@@ -20235,14 +20257,6 @@ def main():
 
     # parse supplied options
     parser = OptionParser()
-    parser.add_option(
-        "-m",
-        "--module",
-        dest="module",
-        default="TracExtract",
-        metavar="MODULE",
-        help="Select 'AllExtract' or 'TracExtract' module (default TracExtract)",
-    )
     parser.add_option(
         "-e",
         "--exit",

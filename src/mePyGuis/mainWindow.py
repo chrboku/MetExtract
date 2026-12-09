@@ -1097,6 +1097,41 @@ class Ui_MainWindow(object):
         self.line_29.setObjectName(_fromUtf8("line_29"))
         self.verticalLayout_22.addWidget(self.line_29)
         self.verticalLayout.addLayout(self.verticalLayout_22)
+
+        # module switch buttons (always visible); gradients adapted from CSS "btn-grad" to Qt style sheets
+        moduleButtonStyle = """
+            QPushButton#%(name)s {
+                margin: 4px;
+                padding: 10px 24px;
+                color: white;
+                border: 3px solid transparent;
+                border-radius: 10px;
+                font-weight: bold;
+                background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %(c1)s, stop:1 %(c2)s);
+            }
+            QPushButton#%(name)s:hover {
+                color: #ffffff;
+                background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %(c2)s, stop:1 %(c1)s);
+            }
+            QPushButton#%(name)s:checked {
+                border: 3px solid #1a1a1a;
+            }
+        """
+        self.moduleButtonGroup = QtWidgets.QButtonGroup(self.frame_procIndFiles)
+        self.moduleButtonGroup.setExclusive(True)
+        self.allExtractModuleButton = QtWidgets.QPushButton("AllExtract", self.frame_procIndFiles)
+        self.allExtractModuleButton.setObjectName("allExtractModuleButton")
+        self.allExtractModuleButton.setCheckable(True)
+        self.allExtractModuleButton.setStyleSheet(moduleButtonStyle % {"name": "allExtractModuleButton", "c1": "#F09819", "c2": "#EDDE5D"})
+        self.tracExtractModuleButton = QtWidgets.QPushButton("TracExtract", self.frame_procIndFiles)
+        self.tracExtractModuleButton.setObjectName("tracExtractModuleButton")
+        self.tracExtractModuleButton.setCheckable(True)
+        self.tracExtractModuleButton.setStyleSheet(moduleButtonStyle % {"name": "tracExtractModuleButton", "c1": "#16222A", "c2": "#3A6073"})
+        self.moduleButtonGroup.addButton(self.allExtractModuleButton)
+        self.moduleButtonGroup.addButton(self.tracExtractModuleButton)
+        self.verticalLayout.addWidget(self.allExtractModuleButton)
+        self.verticalLayout.addWidget(self.tracExtractModuleButton)
+
         self.label_50 = QtWidgets.QLabel(self.frame_procIndFiles)
         self.label_50.setObjectName(_fromUtf8("label_50"))
         self.verticalLayout.addWidget(self.label_50)
