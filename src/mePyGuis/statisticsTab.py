@@ -1506,6 +1506,7 @@ class StatisticsTabWidget(QWidget):
                 "original_alphas": original_alphas,
                 "current_hover": "__unset__",
                 "current_sample": None,
+                "current_label_right": None,
             }
             canvas.mpl_connect("motion_notify_event", self._on_pca_hover)
             canvas.mpl_connect("axes_leave_event", lambda event: self._pca_apply_hover(None))
@@ -1552,16 +1553,19 @@ class StatisticsTabWidget(QWidget):
         closest = int(np.argmin(dists))
         is_near = dists[closest] <= 15
         hovered_group = data["sample_group"].get(closest) if is_near else None
-        self._pca_apply_hover(hovered_group, closest if is_near else None)
+        # Place the hovered label on the side of the pointer with more room, so it is not clipped at the plot edge
+        label_right = (event.x - ax.bbox.x0) / ax.bbox.width < 0.5
+        self._pca_apply_hover(hovered_group, closest if is_near else None, label_right)
 
-    def _pca_apply_hover(self, hovered_group: Optional[str], hovered_sample: Optional[int] = None):
+    def _pca_apply_hover(self, hovered_group: Optional[str], hovered_sample: Optional[int] = None, label_right: bool = True):
         """Set alpha to 30% for every artist not belonging to `hovered_group` (None = show all normally) and
-        enlarge the label of `hovered_sample`."""
+        enlarge the label of `hovered_sample`, placed right of the sample if `label_right` else left of it."""
         data = getattr(self, "_pca_hover_data", None)
-        if data is None or (data["current_hover"] == hovered_group and data["current_sample"] == hovered_sample):
+        if data is None or (data["current_hover"] == hovered_group and data["current_sample"] == hovered_sample and data["current_label_right"] == label_right):
             return
         data["current_hover"] = hovered_group
         data["current_sample"] = hovered_sample
+        data["current_label_right"] = label_right
 
         for group_name, artist in data["scatter_artists"].items():
             dim = hovered_group is not None and group_name != hovered_group
@@ -1574,6 +1578,8 @@ class StatisticsTabWidget(QWidget):
                 artist.set_color("black")
                 artist.set_fontsize(_PCA_HOVER_LABEL_FONTSIZE)
                 artist.set_bbox({"boxstyle": "round,pad=0.3", "facecolor": "white", "edgecolor": "0.3", "alpha": 1.0})
+                artist.set_ha("left" if label_right else "right")
+                artist.set_position((5, 5) if label_right else (-5, 5))
                 continue
             dim = hovered_group is not None and data["sample_group"].get(i) != hovered_group
             artist.set_alpha(0.3 if dim else data["original_alphas"][id(artist)])
@@ -1581,6 +1587,9 @@ class StatisticsTabWidget(QWidget):
             artist.set_color("0.3")
             artist.set_fontsize(_PCA_LABEL_FONTSIZE)
             artist.set_bbox(None)
+            artist.set_ha("left")
+            artist.set_position((5, 5))
+
         # Ellipses are intentionally left untouched by hover; dimming them didn't work reliably.
 
         data["canvas"].draw_idle()

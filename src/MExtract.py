@@ -11657,11 +11657,14 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                 else:
                     line.set_alpha(0.3 * (line.get_alpha() if line.get_alpha() is not None else 1.0))
 
+            # Place the label on the side of the pointer with more room, so it is not clipped at the plot edge
+            label_right = (event.x - ax.bbox.x0) / ax.bbox.width < 0.5
             label = ax.annotate(
                 _sample_name(best.get_gid()),
                 xy=(event.xdata, event.ydata),
-                xytext=(10, 10),
+                xytext=(10, 10) if label_right else (-10, 10),
                 textcoords="offset points",
+                ha="left" if label_right else "right",
                 fontsize=21,
                 color="black",
                 bbox=dict(boxstyle="square,pad=0.3", facecolor="white", edgecolor="grey"),
