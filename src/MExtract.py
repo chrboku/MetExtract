@@ -17825,7 +17825,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             pass
 
     @indicatesWorking
-    def addDB(self, events):
+    def addDB(self, events=None):
         dbFiles, _filter = QtWidgets.QFileDialog.getOpenFileNames(
             caption="Select database file(s)",
             dir=self.lastOpenDir,
