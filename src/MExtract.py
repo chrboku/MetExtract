@@ -14389,7 +14389,10 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                     polarity = getattr(scan, "polarity", None) or ""
 
                     # Extract filter string: prioritize MS:1000512 from cvParams, fall back to filter_line
-                    filter_string = None
+                    filter_string = self._get_msms_filter_string(scan)
+
+                    if filter_string is not None and filter_string != "":
+                        filter_string = f"{filter_string} | "
                     if hasattr(scan, "cvParams") and scan.cvParams:
                         for cv in scan.cvParams:
                             if cv.get("accession") == "MS:1000512":
@@ -14680,7 +14683,9 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                     out.write(f"FEATURE_NUM={feature_num}\n")
                     out.write(f"OGROUP={o_group}\n")
                     out.write(f"FORM={form_key}\n")
-                    out.write(f"FILTER_LINE={getattr(scan, 'filter_line', '')}\n")
+                    original_filter_string = self._get_msms_filter_string(scan)
+                    if original_filter_string:
+                        out.write(f"FILTER_LINE={original_filter_string}\n")
                     out.write(f"COLLISION_ENERGY={getattr(scan, 'collisionEnergy', '')}\n")
                     for mz, inten in zip(scan.mz_list, scan.intensity_list):
                         out.write(f"{float(mz):.6f} {float(inten):.6f}\n")
@@ -20277,7 +20282,7 @@ def main():
         app.setStyleSheet(_f.read())
 
     # setup and show main window
-    mainWin = mainWindow(module=opts.module)
+    mainWin = mainWindow(module="TracExtract")
     mainWin._contMemoryWatcher = True  # Initialize memory watcher flag
 
     mainWin.setWindowTitle("MetExtract II (%s)" % MetExtractVersion)
