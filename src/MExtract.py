@@ -12315,8 +12315,18 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             if len(scans) < 2:
                 continue
             scores = self._compute_pairwise_similarity_scores(scans, algorithm, rel_intensity_pct)
-            stats = self._format_percentile_stats(scores)
+            stats = self._format_score_overview(scores)
             if stats:
+                extras = []
+                top_scans = sorted(scans, key=lambda s: float(getattr(s, "precursor_intensity", 0.0)), reverse=True)[:10]
+                top_scores = self._compute_pairwise_similarity_scores(top_scans, algorithm, rel_intensity_pct)
+                if top_scores:
+                    extras.append(f"top-10 min={self._score_html(min(top_scores))}")
+                below = sum(1 for sc in scores if sc < 0.8)
+                if below:
+                    extras.append(f"{100.0 * below / len(scores):.1f}% ({below}/{len(scores)}) below 0.8")
+                if extras:
+                    stats += ", " + ", ".join(extras)
                 lines.append(f"<b>{self._format_msms_type_label(type_key)}</b>: {stats}")
 
         if lines:
@@ -13139,6 +13149,34 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         arr = np.asarray(scores, dtype=float)
         p10, p50, p90 = np.percentile(arr, [10, 50, 90])
         return f"min={arr.min():.3f}, P10={p10:.3f}, P50={p50:.3f}, P90={p90:.3f}, max={arr.max():.3f} (n={len(arr)})"
+
+    @classmethod
+    def _score_html(cls, value):
+        """Return a similarity score (3 decimals) highlighted by band: <0.8 firebrick, 0.8-0.9 gold, >0.9 olivedrab2."""
+        # Hex values are used because Qt rich text may not know the X11 name olivedrab2.
+        if value < 0.8:
+            style = "background-color:#B22222; color:white; font-weight:bold"
+        elif value <= 0.9:
+            style = "background-color:#FFD966"
+        else:
+            style = "background-color:#BCEE68   ; font-weight:bold"
+        return f'<span style="{style}"> {value:.3f} </span>'
+
+    @classmethod
+    def _format_score_overview(cls, scores):
+        """Return an HTML summary (min/P10/P50/P90/max, colored by score band) or None if there are no scores."""
+        if not scores:
+            return None
+        arr = np.asarray(scores, dtype=float)
+        p10, p50, p90 = np.percentile(arr, [10, 50, 90])
+        parts = [
+            f"min={cls._score_html(arr.min())}",
+            f"P10={cls._score_html(p10)}",
+            f"P50={cls._score_html(p50)}",
+            f"P90={cls._score_html(p90)}",
+            f"max={cls._score_html(arr.max())}",
+        ]
+        return ", ".join(parts) + f" (n={len(arr)})"
 
     def _show_msms_similarity_dialog(self, form_filter):
         if not MATCHMS_AVAILABLE:

@@ -1109,10 +1109,6 @@ class Ui_MainWindow(object):
                 font-weight: bold;
                 background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %(c1)s, stop:1 %(c2)s);
             }
-            QPushButton#%(name)s:hover {
-                color: #ffffff;
-                background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %(c2)s, stop:1 %(c1)s);
-            }
             QPushButton#%(name)s:checked {
                 border: 3px solid #1a1a1a;
             }
@@ -1126,7 +1122,7 @@ class Ui_MainWindow(object):
         self.tracExtractModuleButton = QtWidgets.QPushButton("TracExtract", self.frame_procIndFiles)
         self.tracExtractModuleButton.setObjectName("tracExtractModuleButton")
         self.tracExtractModuleButton.setCheckable(True)
-        self.tracExtractModuleButton.setStyleSheet(moduleButtonStyle % {"name": "tracExtractModuleButton", "c1": "#16222A", "c2": "#3A6073"})
+        self.tracExtractModuleButton.setStyleSheet(moduleButtonStyle % {"name": "tracExtractModuleButton", "c1": "#FF512F", "c2": "#DD2476"})
         self.moduleButtonGroup.addButton(self.allExtractModuleButton)
         self.moduleButtonGroup.addButton(self.tracExtractModuleButton)
         self.verticalLayout.addWidget(self.allExtractModuleButton)
