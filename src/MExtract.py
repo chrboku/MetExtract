@@ -896,14 +896,12 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                                     addDC=True,
                                 )
                             if "-" in pols:
-                                mult = 1
-                                if "+" in pols and "-" in pols:
-                                    mult = -1
+                                # negative-mode TICs are always shown with negative intensities
                                 self.drawPlot(
                                     self.ui.pl_tic,
                                     0,
                                     [t / 60.0 for t in b.tics["-"].times],
-                                    [e * mult for e in b.tics["-"].tic],
+                                    [-e for e in b.tics["-"].tic],
                                     useCol=group.color,
                                     label=file,
                                     gid=file,
@@ -958,6 +956,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         # update the TIC graph
         pw.hide()
+        self._applyTICYScale()
         self.drawCanvas(self.ui.pl_tic, showLegendOverwrite=False)
 
         if len(failed) > 0:
@@ -15563,6 +15562,26 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             plt.fig.tight_layout()
         plt.canvas.draw()
 
+    def _applyTICYScale(self):
+        """Sets the TIC plot's y axis to a signed square-root scale if the popup option is checked, otherwise to linear.
+
+        Must be called after the lines were drawn, because clearing the plot recreates the axes.
+        """
+        useSqrt = self.ui.checkBox_tic_sqrt.isChecked()
+        for ax in self.ui.pl_tic.twinxs:
+            if useSqrt:
+                # sign(v) * sqrt(|v|) keeps negative (negative-mode) intensities negative
+                ax.set_yscale("function", functions=(lambda v: np.sign(v) * np.sqrt(np.abs(v)), lambda v: np.sign(v) * np.square(v)))
+                ax.set_ylabel("Intensity [counts] (square-root scale)")
+            else:
+                ax.set_yscale("linear")
+                ax.set_ylabel("Intensity [counts]")
+
+    def _onTICSqrtToggled(self, _checked):
+        """Re-applies the TIC y-axis scale and redraws the TIC plot when the square-root option is toggled."""
+        self._applyTICYScale()
+        self.drawCanvas(self.ui.pl_tic, showLegendOverwrite=False)
+
     @indicatesWorking
     def multipleFilesPlotAdd(self):
         if self.ui.pl2A.pictureShown:
@@ -19752,6 +19771,11 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         vbox.addWidget(self.ui.pl_tic.canvas)
         attach_plot_popup(self.ui.pl_tic.canvas, self.ui.pl_tic.mpl_toolbar)
         self.ui.ticVisualisationWidget.setLayout(vbox)
+
+        # TIC option shown in the plot's right-click popup
+        self.ui.checkBox_tic_sqrt = QtWidgets.QCheckBox("Square-root intensity axis")
+        self.ui.checkBox_tic_sqrt.toggled.connect(self._onTICSqrtToggled)
+        self.ui.pl_tic.canvas.plot_popup.add_rows([self.ui.checkBox_tic_sqrt])
 
         # Setup first plot
         # http://eli.thegreenplace.net/2009/01/20/matplotlib-with-pyqt-guis/
