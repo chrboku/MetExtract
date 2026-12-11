@@ -3306,6 +3306,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
     @indicatesWorking
     def resultsExperimentChanged(self):
+        self.ui.resultsExperiment_plot._overlap_markers = []
         self.clearPlot(self.ui.resultsExperiment_plot)
         self.clearPlot(self.ui.resultsExperimentSeparatedPeaks_plot)
         self.clearPlot(self.ui.resultsExperimentMSScanPeaks_plot)
@@ -3688,6 +3689,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             ]
             intlim = [intlim[0] * 1.1, intlim[1] * 1.1]
             self.drawCanvas(self.ui.resultsExperiment_plot, xlim=rtlim, ylim=intlim, showLegendOverwrite=False)
+            self._drawOverlapMarkers(self.ui.resultsExperiment_plot, plotItems)
             self.drawCanvas(self.ui.resultsExperimentSeparatedPeaks_plot, showLegendOverwrite=self.ui.showLegend_experiment.isChecked())
             self.ui.resultsExperimentSeparatedPeaks_plot.fig.tight_layout()
             self.ui.resultsExperimentSeparatedPeaks_plot.canvas.draw()
@@ -4133,6 +4135,134 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         mode = self.ui.resultsExperimentIntensityScale_comboBox.currentText()
         for plot in (self.ui.resultsExperiment_plot, self.ui.resultsExperimentSeparatedPeaks_plot):
             apply_intensity_scale(plot.axes, mode)
+
+    def _iterExperimentFeatureItems(self):
+        """Yield the featurePair items of the Experiment results tree that are not hidden by a filter."""
+        tree = self.ui.resultsExperiment_TreeWidget
+        stack = [tree.topLevelItem(i) for i in range(tree.topLevelItemCount())]
+        while stack:
+            item = stack.pop()
+            if item.isHidden():
+                continue
+            if getattr(item, "bunchData", None) is not None and item.bunchData.type == "featurePair":
+                yield item
+            for i in range(item.childCount()):
+                stack.append(item.child(i))
+
+    def _selectExperimentFeatureByNum(self, num):
+        """Select the feature with the given Num in the Experiment results tree (expanding its groups)."""
+        tree = self.ui.resultsExperiment_TreeWidget
+        for item in self._iterExperimentFeatureItems():
+            if item.bunchData.id != num:
+                continue
+            parent = item.parent()
+            while parent is not None:
+                parent.setExpanded(True)
+                parent = parent.parent()
+            tree.clearSelection()
+            tree.setCurrentItem(item)
+            item.setSelected(True)
+            tree.scrollToItem(item)
+            return
+
+    def _drawOverlapMarkers(self, plot_obj, plotItems, ppmTol=5.0):
+        """Mark the other visible features whose m/z matches (within ppmTol) a plotted feature, plus the active feature itself.
+
+        Each match is drawn as a dot just above the top of the overlaid EIC plot at its retention time; the active
+        feature gets a dot three times as large. The marker data is stored on plot_obj for the hover/click handlers.
+        Plots without these handlers are skipped.
+        """
+        plot_obj._overlap_markers = []
+        if not getattr(plot_obj, "_overlap_hover_enabled", False) or not plotItems:
+            return
+
+        selectedNums = {pi.id for pi in plotItems}
+        markers = []
+        seenNums = set()
+        for item in self._iterExperimentFeatureItems():
+            fp = item.bunchData
+            if fp.id in seenNums:
+                continue
+            isActive = fp.id in selectedNums
+            if not isActive and (fp.mz is None or not any(abs(fp.mz - pi.mz) / pi.mz * 1e6 <= ppmTol for pi in plotItems)):
+                continue
+            seenNums.add(fp.id)
+            parent = item.parent()
+            markers.append(
+                {
+                    "x": fp.rt / 60.0,
+                    "y": 1.03,
+                    "num": fp.id,
+                    "group": parent.text(0) if parent is not None else "",
+                    "item": item,
+                    "size": 54 if isActive else 18,
+                }
+            )
+
+        plot_obj._overlap_markers = markers
+        if markers:
+            ax = plot_obj.axes
+            ax.scatter(
+                [m["x"] for m in markers],
+                [m["y"] for m in markers],
+                transform=ax.get_xaxis_transform(),
+                s=[m["size"] for m in markers],
+                color="black",
+                edgecolors="white",
+                linewidths=0.5,
+                clip_on=False,
+                zorder=20,
+            )
+            plot_obj.canvas.draw_idle()
+
+    def _setup_overlap_marker_hover(self, plot_obj):
+        """Show the feature group and Num of an overlap marker on hover; select that feature in the tree on click."""
+        canvas = plot_obj.canvas
+        plot_obj._overlap_hover_enabled = True
+        state = {"shown": False}
+
+        def _find_marker(event):
+            markers = getattr(plot_obj, "_overlap_markers", [])
+            if not markers:
+                return None
+            trans = plot_obj.axes.get_xaxis_transform()
+            best, bestDist = None, 8.0  # pixel radius
+            for m in markers:
+                px, py = trans.transform((m["x"], m["y"]))
+                dist = float(np.hypot(px - event.x, py - event.y))
+                if dist < bestDist:
+                    best, bestDist = m, dist
+            return best
+
+        def _hide_tip():
+            if state["shown"]:
+                QtWidgets.QToolTip.hideText()
+                state["shown"] = False
+
+        def _on_hover(event):
+            toolbar = getattr(plot_obj, "mpl_toolbar", None)
+            marker = None if (toolbar is not None and getattr(toolbar, "mode", "")) else _find_marker(event)
+            if marker is None:
+                _hide_tip()
+                return
+            QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), "Feature group: %s\nNum: %s" % (marker["group"], marker["num"]), canvas)
+            state["shown"] = True
+
+        def _on_click(event):
+            if event.button != 1:
+                return
+            toolbar = getattr(plot_obj, "mpl_toolbar", None)
+            if toolbar is not None and getattr(toolbar, "mode", ""):
+                return
+            marker = _find_marker(event)
+            if marker is not None:
+                self._selectExperimentFeatureByNum(marker["num"])
+
+        plot_obj._overlap_hover_cids = [
+            canvas.mpl_connect("motion_notify_event", _on_hover),
+            canvas.mpl_connect("button_press_event", _on_click),
+            canvas.mpl_connect("figure_leave_event", lambda _e: _hide_tip()),
+        ]
 
     def _refreshExperimentEICs(self, *args):
         """Re-draw experiment EICs when separation/normalisation controls change, but only if raw data is already loaded."""
@@ -19954,6 +20084,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.resultsExperiment_plot.twinxs = [self.ui.resultsExperiment_plot.axes]
         self.ui.resultsExperiment_plot.mpl_toolbar = NavigationToolbar(self.ui.resultsExperiment_plot.canvas, self.ui.visualizationWidget)
         self._setup_sample_line_hover(self.ui.resultsExperiment_plot)
+        self._setup_overlap_marker_hover(self.ui.resultsExperiment_plot)
 
         vbox = QtWidgets.QVBoxLayout()
         attach_plot_popup(self.ui.resultsExperiment_plot.canvas, self.ui.resultsExperiment_plot.mpl_toolbar)
