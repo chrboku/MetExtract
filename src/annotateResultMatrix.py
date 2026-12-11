@@ -319,14 +319,7 @@ def annotateWithDatabases(
                       Format: {dbName: {'hits': [...], 'hitsRT': [...]}}
                     - hit_objects: List of (hit, row_info) tuples for compound sheet
             """
-            # Extract values from row
-            mass = row["M"] if row["M"] is not None and row["M"] != "" and "," not in str(row["M"]) else None
-            if mass is not None:
-                try:
-                    mass = float(mass)
-                except Exception:
-                    mass = None
-
+            # Hits are always matched via m/z and the adduct list; the neutral mass (M) is not used
             mz = float(row["MZ"])
             polarity = row["Ionisation_Mode"]
             rt_min = float(row["RT"])
@@ -338,9 +331,7 @@ def annotateWithDatabases(
             except Exception:
                 pass
 
-            # Apply mass correction
-            if mass is not None:
-                mass = mass + mass * 1.0 * (self.correctppmPosMode if polarity == "+" else self.correctppmNegMode) / 1e6
+            # Apply m/z correction
             mz = mz + mz * 1.0 * (self.correctppmPosMode if polarity == "+" else self.correctppmNegMode) / 1e6
 
             # Search database
@@ -348,13 +339,12 @@ def annotateWithDatabases(
             hit_objects = []
             other_isotopologs = row.get("Other_Isotopologs")
 
-            for hit in self.dbs.searchDB(
-                mass=mass,
+            for hit in self.dbs.searchDBForMZ(
                 mz=mz,
                 polarity=polarity,
                 charges=charges,
-                rt_min=rt_min if self.useRt else None,
                 ppm=self.ppm,
+                rt_min=rt_min if self.useRt else None,
                 rt_error=self.rtError,
                 checkXN=self.checkXnInHits,
                 element=self.processedElement,
@@ -386,7 +376,6 @@ def annotateWithDatabases(
                     "Feature_Xn": row.get("Xn"),
                     "Feature_Ionisation_Mode": row.get("Ionisation_Mode"),
                     "Feature_Charge": row.get("Charge"),
-                    "Feature_M": row.get("M"),
                     "Feature_OGroup": row.get("OGroup"),
                     "Feature_Ion": row.get("Ion"),
                     "Feature_Loss": row.get("Loss"),
@@ -498,7 +487,6 @@ def annotateWithDatabases(
                 "Feature_Xn": row_info["Feature_Xn"],
                 "Feature_Ionisation_Mode": row_info["Feature_Ionisation_Mode"],
                 "Feature_Charge": row_info["Feature_Charge"],
-                "Feature_M": row_info["Feature_M"],
                 "Feature_Ion": row_info["Feature_Ion"],
                 "Feature_Loss": row_info["Feature_Loss"],
                 "Feature_Relative_peakarea_in_group": row_info["Feature_Relative_peakarea_in_group"],
@@ -524,7 +512,6 @@ def annotateWithDatabases(
             "Iso_AE": pl.Float64,
             "Feature_RT": pl.Float64,
             "Feature_MZ": pl.Float64,
-            "Feature_M": pl.Utf8,
             "Feature_Relative_peakarea_in_group": pl.Float64,
             "Feature_Average_peakarea": pl.Float64,
         }
@@ -1100,8 +1087,6 @@ def annotateWithSumFormulas(
             "Iso_AE": pl.Float64,
             "Feature_RT": pl.Float64,
             "Feature_MZ": pl.Float64,
-            # Feature_M can hold comma-separated neutral masses so keep it as a string
-            "Feature_M": pl.Utf8,
             "Feature_Relative_peakarea_in_group": pl.Float64,
             "Feature_Average_peakarea": pl.Float64,
         }

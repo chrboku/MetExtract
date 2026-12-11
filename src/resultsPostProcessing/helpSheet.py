@@ -457,7 +457,7 @@ ANNOTATED_DATABASES_DETAIL = [
         "(one per additional field present in the imported database file, e.g. 'DB_Info_SMILES', "
         "'DB_Info_InChI') holding that database entry's extra metadata; and 'Feature_Num', "
         "'Feature_OGroup', 'Feature_RT', 'Feature_MZ', 'Feature_Xn', 'Feature_Ionisation_Mode', "
-        "'Feature_Charge', 'Feature_M', 'Feature_Ion', 'Feature_Loss', "
+        "'Feature_Charge', 'Feature_Ion', 'Feature_Loss', "
         "'Feature_Relative_peakarea_in_group', 'Feature_Average_peakarea' identifying the feature "
         "(row in '5_Annotated') the hit was found for. Sorted by DB_Name, DB_CompoundName, Feature_Num.",
     ),

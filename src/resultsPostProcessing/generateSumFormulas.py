@@ -15,7 +15,6 @@ import re
 exID = "Num"
 exMZ = "MZ"
 exRT = "RT"
-exAccMass = "M"
 exXCount = "Xn"
 exIonMode = "Ionisation_Mode"
 exCharge = "Charge"
@@ -190,10 +189,6 @@ def processPolarsTable(
         ppm_corr = ppmCorrectionPosMode if ionMode == "+" else ppmCorrectionNegMode
         mz = mz + mz * ppm_corr / 1e6
 
-        accMass = row_dict[columns[exAccMass]] if columns[exAccMass] in row_dict else ""
-        if accMass is None:
-            accMass = ""
-
         xCount = int(row_dict[columns[exXCount]])
         charge = row_dict[columns[exCharge]]
 
@@ -211,30 +206,14 @@ def processPolarsTable(
             row_atomsRange[0] = (xCount - g, xCount + g)
 
         this_row_jobs = []
-        if accMass == "":
-            for adduct in adducts:
-                if ionMode == adduct[2] and charge == adduct[3]:
-                    m = (mz - adduct[1]) * adduct[3] / adduct[4]
-                    callStr = getCallStr(m, ppm, useAtoms, row_atomsRange, "C", useSevenGoldenRules)
-                    this_row_jobs.append((callStr, "[M" + adduct[0] + "]", m))
-                    if callStr not in unique_jobs:
-                        unique_jobs[callStr] = Bunch(
-                            m=m,
-                            ppm=ppm,
-                            useAtoms=useAtoms,
-                            atomsRange=deepcopy(row_atomsRange),
-                            fixed="C",
-                            useSGR=useSevenGoldenRules,
-                        )
-        else:
-            for m_str in str(accMass).split(","):
-                m_val = float(m_str.replace('"', "").strip())
-                m_val = m_val + m_val * ppm_corr / 1e6
-                callStr = getCallStr(m_val, ppm, useAtoms, row_atomsRange, "C", useSevenGoldenRules)
-                this_row_jobs.append((callStr, "[M]", m_val))
+        for adduct in adducts:
+            if ionMode == adduct[2] and charge == adduct[3]:
+                m = (mz - adduct[1]) * adduct[3] / adduct[4]
+                callStr = getCallStr(m, ppm, useAtoms, row_atomsRange, "C", useSevenGoldenRules)
+                this_row_jobs.append((callStr, "[M" + adduct[0] + "]", m))
                 if callStr not in unique_jobs:
                     unique_jobs[callStr] = Bunch(
-                        m=m_val,
+                        m=m,
                         ppm=ppm,
                         useAtoms=useAtoms,
                         atomsRange=deepcopy(row_atomsRange),
@@ -354,7 +333,6 @@ def processPolarsTable(
                         "Feature_Xn": row_dict.get(columns[exXCount]),
                         "Feature_Ionisation_Mode": row_dict.get(columns[exIonMode]),
                         "Feature_Charge": row_dict.get(columns[exCharge]),
-                        "Feature_M": row_dict.get(columns[exAccMass]),
                         "Feature_OGroup": row_dict.get("OGroup"),
                         "Feature_Ion": row_dict.get("Ion"),
                         "Feature_Loss": row_dict.get("Loss"),
@@ -450,7 +428,6 @@ def annotatePolarsTableWithSumFormulas(
             exID: exID,
             exMZ: exMZ,
             exRT: exRT,
-            exAccMass: exAccMass,
             exXCount: exXCount,
             exIonMode: exIonMode,
             exCharge: exCharge,

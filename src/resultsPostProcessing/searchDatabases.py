@@ -13,7 +13,6 @@ sys.path.append("C:/development/PyMetExtract")
 exID = "Num"
 exMZ = "MZ"
 exRT = "RT"
-exAccMass = "M"
 exXCount = "Xn"
 exIonMode = "Ionisation_Mode"
 exCharge = "Charge"
