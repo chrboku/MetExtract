@@ -5013,6 +5013,20 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
             sett.endGroup()
 
+            # the module must be switched first so that the module-specific settings are loaded into the correct UI
+            if checkExperimentType:
+                sett.beginGroup("Settings")
+                if sett.contains("TracerExperiment"):
+                    self.switchModule(TRACER if self.to_bool(sett.value("TracerExperiment")) else METABOLOME)
+                else:
+                    QtWidgets.QMessageBox.warning(
+                        self,
+                        "MetExtract",
+                        "Warning: Experiment type is not stored in the settings. Please ensure that the correct module has been loaded for your experiment",
+                        QtWidgets.QMessageBox.Ok,
+                    )
+                sett.endGroup()
+
             sett.beginGroup("WorkingDirectory")
 
             if sett.contains("workingDirectory"):
@@ -5041,30 +5055,6 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
             if sett.contains("processIndividualFiles"):
                 self.ui.processIndividualFiles.setChecked(self.to_bool(sett.value("processIndividualFiles")))
-
-            if checkExperimentType:
-                if sett.contains("TracerExperiment"):
-                    if self.to_bool(sett.value("TracerExperiment")) and self.labellingExperiment == METABOLOME:
-                        QtWidgets.QMessageBox.warning(
-                            self,
-                            "MetExtract",
-                            "Warning: You are trying to open a TracExtract experiment with AllExtract. Labelling parameters will not be loaded. Please switch to TracExtract",
-                            QtWidgets.QMessageBox.Ok,
-                        )
-                    elif not (self.to_bool(sett.value("TracerExperiment"))) and self.labellingExperiment == TRACER:
-                        QtWidgets.QMessageBox.warning(
-                            self,
-                            "MetExtract",
-                            "Warning: You are trying to open an AllExtract experiment with TracExtract. Labelling parameters will not be loaded. Please switch to AllExtract",
-                            QtWidgets.QMessageBox.Ok,
-                        )
-                else:
-                    QtWidgets.QMessageBox.warning(
-                        self,
-                        "MetExtract",
-                        "Warning: Experiment type is not stored in the settings. Please ensure that the correct module has been loaded for your experiment",
-                        QtWidgets.QMessageBox.Ok,
-                    )
 
             if sett.contains("tracerConfiguration") and self.labellingExperiment == TRACER:
                 try:
