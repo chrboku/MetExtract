@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MetExtract II - Welcome</title>
+<style>
+    :root {
+        --border-red: #e05a5a;
+        --border-yellow: #e0b93d;
+        --border-green: #4caf7d;
+        --border-blue: #4a8fe0;
+        --border-purple: #8e5cc7;
+    }
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        padding: 48px 32px 64px 32px;
+        background: #ffffff;
+        color: #1a1a1a;
+        font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    .container {
+        max-width: 1000px;
+        margin: 0 auto;
+        text-align: center;
+    }
+    .logo {
+        max-width: 160px;
+        margin-bottom: 12px;
+    }
+    .badge {
+        display: inline-block;
+        padding: 6px 16px;
+        border-radius: 999px;
+        background: #f2f2f2;
+        color: #555;
+        font-size: 13px;
+        margin-bottom: 20px;
+    }
+    h1.title {
+        font-size: 56px;
+        font-weight: 800;
+        margin: 0 0 8px 0;
+        letter-spacing: -1px;
+    }
+    .version {
+        font-size: 16px;
+        color: #777;
+        margin-bottom: 18px;
+    }
+    p.subtitle {
+        font-size: 16px;
+        line-height: 1.6;
+        color: #555;
+        max-width: 720px;
+        margin: 0 auto 12px auto;
+    }
+    .reference {
+        font-size: 14px;
+        color: #555;
+        margin-bottom: 36px;
+    }
+    .reference a {
+        color: #2b6cb0;
+        text-decoration: none;
+        font-weight: 600;
+    }
+    .reference a:hover {
+        text-decoration: underline;
+    }
+    .cards {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 20px;
+        margin-top: 12px;
+        text-align: left;
+    }
+    .card {
+        border-top: 3px solid var(--border-red);
+        background: #fafafa;
+        border-radius: 6px;
+        padding: 18px 18px 16px 18px;
+    }
+    .card .icon {
+        font-size: 22px;
+        margin-bottom: 10px;
+    }
+    .card h3 {
+        font-size: 16px;
+        margin: 0 0 8px 0;
+    }
+    .card p {
+        font-size: 13px;
+        line-height: 1.5;
+        color: #666;
+        margin: 0;
+    }
+    .card p a {
+        color: #2b6cb0;
+        text-decoration: none;
+    }
+    .card p a:hover {
+        text-decoration: underline;
+    }
+    .card:nth-child(3n+1) { border-top-color: var(--border-red); }
+    .card:nth-child(3n+2) { border-top-color: var(--border-yellow); }
+    .card:nth-child(3n+3) { border-top-color: var(--border-green); }
+    .cards.new-features {
+        grid-template-columns: repeat(3, 1fr);
+        margin-bottom: 20px;
+    }
+    .card.new-feature { border-top-color: var(--border-purple); }
+    .background-logo {
+        position: fixed;
+        left: 0;
+        bottom: 0;
+        width: 720px;
+        opacity: 0.18;
+        transform: translate(-30%, 20%);
+        pointer-events: none;
+        z-index: -1;
+    }
+</style>
+</head>
+<body>
+<img class="background-logo" src="./MEIcon.png" alt="">
+<div class="container">
+    <img class="logo" src="logo.png" alt="MetExtract II logo">
+    <h1 class="title">MetExtract II</h1>
+    <div class="version">Version {{VERSION}}</div>
+    <p class="subtitle">
+        A comprehensive metabolite extraction and analysis tool for stable isotope labeled, untargeted metabolomics.
+    </p>
+    <p class="reference">
+        Please cite:
+        <a href="https://dx.doi.org/10.1021/acs.analchem.7b02518" target="_blank">
+            Bueschl et al. (2017) - MetExtract II: A software suite for stable isotope-assisted untargeted metabolomics, Anal. Chem. 89(17):9518-9526
+        </a>
+        <br>
+        When using Feature-Based Molecular Networking (FBMN), please also cite:
+        <a href="https://doi.org/10.1038/s41592-020-0933-6" target="_blank">
+            Nothias, LF., Petras, D., Schmid, R. <i>et al.</i> Feature-based molecular networking in the GNPS analysis environment. Nat Methods 17, 905&ndash;908 (2020)
+        </a>
+        <br>
+        When using SIRIUS annotation, please also cite:
+        <a href="https://doi.org/10.1038/s41592-019-0344-8" target="_blank">
+            Dührkop, K. <i>et al.</i> SIRIUS 4: a rapid tool for turning tandem mass spectra into metabolite structure information. Nature Methods 16, 299&ndash;302 (2019)
+        </a>
+    </p>
+
+    <div class="cards new-features">
+        <div class="card new-feature">
+            <div class="icon">🧬</div>
+            <h3>New: SIRIUS annotation</h3>
+            <p>SIRIUS is now available: "Tools" &rarr; "Run SIRIUS annotation" exports the MS/MS spectra, runs SIRIUS 6.5.4 on them and imports the results. SIRIUS is downloaded automatically. Start SIRIUS and <b>log in</b> before running the annotation.</p>
+        </div>
+        <div class="card new-feature">
+            <div class="icon">🕸️</div>
+            <h3>New: Feature-based molecular networking</h3>
+            <p>The new <b>FBMN</b> panel groups features into a molecular network based on the similarity of their MS/MS spectra, and can be used to explore related metabolites.</p>
+        </div>
+        <div class="card new-feature">
+            <div class="icon">🔎</div>
+            <h3>Zoom and pan any plot</h3>
+            <p><b>Hold the CTRL key</b> while the mouse is over a plot: <b>drag with the left mouse button to pan</b>, <b>drag with the right mouse button to zoom</b> around the point where you started. <b>Right-click</b> a plot (without moving) for its toolbar and to access additional plotting options.</p>
+        </div>
+    </div>
+    <div class="cards">
+        <div class="card">
+            <div class="icon">📁</div>
+            <h3>Working directory</h3>
+            <p>When you start a new experiment, please <b>change the working directory</b> to your experimental folder via the menu ("Tools" &rarr; "Set working directory").</p>
+        </div>
+        <div class="card">
+            <div class="icon">💾</div>
+            <h3>Copy your resources</h3>
+            <p>Please consider <b>copying</b> any databases or other resources to your working directory (e.g., the DB folder).</p>
+        </div>
+        <div class="card">
+            <div class="icon">🖱️</div>
+            <h3>Quick value changes</h3>
+            <p>To quickly change the values of drop-down and integer/float spinner controls, <b>hold the CTRL key and use the mouse-wheel</b>.</p>
+        </div>
+        <div class="card">
+            <div class="icon">📥</div>
+            <h3>mzML import errors</h3>
+            <p>If importing mzML files results in an error of missing files, download the correct obo-file from
+                <a href="https://bioportal.bioontology.org/ontologies/MS" target="_blank">bioportal.bioontology.org/ontologies/MS</a>
+                and save it to the folder named in the error message. You can also open this page via "Tools" &rarr; "Download OBO files".</p>
+        </div>
+        <div class="card">
+            <div class="icon">🔍</div>
+            <h3>MS/MS filter strings</h3>
+            <p>In the experiment-results MS/MS tab you can <b>filter spectra by their filter string</b> (cvParam MS:1000512) using a regular expression, e.g. <code>(FTMS|ITMS).*</code>. Leave it empty to show all spectra.</p>
+        </div>
+        <div class="card">
+            <div class="icon">📄</div>
+            <h3>Database template</h3>
+            <p>To generate a template for a database, select <b>"Download Database Template"</b> from the "Tools" menu.</p>
+        </div>
+        <div class="card">
+            <div class="icon">📊</div>
+            <h3>Editable results</h3>
+            <p>Results XLSX files can be modified. Additional columns (e.g., for user-based grouping) may be used as a grouping factor in the <b>Experiment results</b> (isotopic pattern clustering, statistically significant metabolites, etc.).</p>
+        </div>
+        <div class="card">
+            <div class="icon">🌋</div>
+            <h3>Volcano plot selection</h3>
+            <p>Use <b>CTRL + "draw a rectangle"</b> to select significantly different features in volcano plots. These are then automatically selected in the feature list in the Experiment results.</p>
+        </div>
+        <div class="card">
+            <div class="icon">🗂️</div>
+            <h3>Panel layouts</h3>
+            <p>Save your <b>panel layout</b> using the File menu and conveniently restore a previous layout from there as well.</p>
+        </div>
+    </div>
+</div>
+<script>
+    // cancel default file handling (opening/navigating to the dropped files) and explain instead
+    for (const type of ["dragenter", "dragover"]) {
+        document.addEventListener(type, e => e.preventDefault());
+    }
+    document.addEventListener("drop", e => {
+        e.preventDefault();
+        alert("Files cannot be dropped here. Please use the Input tab.");
+    });
+</script>
+</body>
+</html>

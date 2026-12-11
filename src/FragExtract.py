@@ -38,6 +38,7 @@ from .Chromatogram import Chromatogram
 from .FragExtract_processTarget import ProcessTarget
 from .mePyGuis.adductsEdit import ConfiguredAdduct, ConfiguredElement, adductsEdit
 from .mePyGuis.FE_mainWindow import Ui_MainWindow
+from .mePyGuis.plotPopup import attach_plot_popup
 from .mePyGuis.ProgressWrapper import ProgressWrapper
 from .MExtract import MetExtractVersion
 from .utils import Bunch, CallBackMethod, SQLSelectAsObject, get_main_dir, is_float, is_int
@@ -147,6 +148,7 @@ def drawCanvas(plt, ylim=None, xlim=None):
             else:
                 ax.set_xlim(xlim[0], xlim[1])
 
+    plt.fig.tight_layout()
     plt.canvas.draw()
 
 
@@ -651,7 +653,7 @@ class FEMainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         vbox = QtWidgets.QVBoxLayout()
         vbox.addWidget(self.pl1.canvas)
-        vbox.addWidget(self.pl1.mpl_toolbar)
+        attach_plot_popup(self.pl1.canvas, self.pl1.mpl_toolbar)
         self.visualizationWidget.setLayout(vbox)
 
         # Setup EIC plot
@@ -669,7 +671,7 @@ class FEMainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         vbox = QtWidgets.QVBoxLayout()
         vbox.addWidget(self.pl2.canvas)
-        vbox.addWidget(self.pl2.mpl_toolbar)
+        attach_plot_popup(self.pl2.canvas, self.pl2.mpl_toolbar)
         self.eicWidget.setLayout(vbox)
 
         self.tabWidget.setCurrentIndex(0)

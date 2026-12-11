@@ -133,6 +133,21 @@ class ModuleSelection(QtWidgets.QMainWindow, Ui_MainWindow):
 
 
 def main():
+    """Start MetExtract II directly with the TracExtract module.
+
+    The module can be switched at any time with the buttons in the parameters panel.
+    """
+    import sys
+
+    try:
+        from .MExtract import main as mextract_main
+    except ImportError:
+        from MExtract import main as mextract_main
+
+    mextract_main()
+
+
+def showModuleSelection():
     import sys
 
     app = QtWidgets.QApplication(sys.argv)
