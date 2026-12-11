@@ -73,6 +73,9 @@ from .mePyGuis.activityBar import ActivityBar, PANEL_COLORS, PANEL_STYLES, hide_
 from .mePyGuis.fbmnTab import NETWORK_SHEET as FBMN_NETWORK_SHEET
 from .mePyGuis.fbmnTab import FBMNWidget
 from .mePyGuis.plotPopup import attach_plot_popup
+from .mePyGuis.intensityScale import apply_intensity_scale
+from .mePyGuis.spectrumComparator import SLOT_A, SLOT_B, SpectrumComparatorWindow
+from .MSMS.spectrumComparison import build_usi, find_spectrum
 from .mePyGuis.pinnedFeatureWindow import PinnedFeatureWindow, PinnedUiProxy, make_popout_icon, POPOUT_COLOR
 from .mePyGuis.libraryCache import LibraryCache
 from .MetExtractII_Main import MetExtractVersion
@@ -527,44 +530,37 @@ class _MSMSTableDelegate(QtWidgets.QStyledItemDelegate):
     (with lighter transparency) and makes selected row text bold."""
 
     def paint(self, painter, option, index):
-        # Get the stored background color from the item
+        if not (option.state & QtWidgets.QStyle.State_Selected):
+            super().paint(painter, option, index)
+            return
+
         bg_color = index.data(QtCore.Qt.BackgroundRole)
-        is_selected = option.state & QtWidgets.QStyle.State_Selected
+        if bg_color is not None:
+            base = bg_color.color() if hasattr(bg_color, "color") else bg_color
+            overlay = QtGui.QColor(base.red(), base.green(), base.blue(), 160)
+        else:
+            overlay = QtGui.QColor(100, 160, 255, 120)
 
-        # Build a modified option so the default selection highlight is suppressed
+        # The default selection highlight is suppressed. The cell is painted in two passes (background without
+        # text, then the translucent overlay, then the bold text without background) so that the text is not
+        # drawn twice, which would show the normal and bold text on top of each other.
         opt = QtWidgets.QStyleOptionViewItem(option)
-        if is_selected and bg_color is not None:
-            # Remove the selected state flag so the default blue selection is not drawn
-            opt.state = opt.state & ~QtWidgets.QStyle.State_Selected
-            # Draw standard item without selection highlight
-            self.initStyleOption(opt, index)
-            opt.state = opt.state & ~QtWidgets.QStyle.State_Selected
+        self.initStyleOption(opt, index)
+        opt.state = opt.state & ~QtWidgets.QStyle.State_Selected
+        style = opt.widget.style() if opt.widget is not None else QtWidgets.QApplication.style()
 
-        super().paint(painter, opt, index)
+        text = opt.text
+        opt.text = ""
+        style.drawControl(QtWidgets.QStyle.CE_ItemViewItem, opt, painter, opt.widget)
 
-        if is_selected:
-            painter.save()
-            # Determine lighter overlay color from existing background
-            if bg_color is not None:
-                if hasattr(bg_color, "color"):
-                    base = bg_color.color()
-                else:
-                    base = bg_color
-                overlay = QtGui.QColor(base.red(), base.green(), base.blue(), 160)
-            else:
-                overlay = QtGui.QColor(100, 160, 255, 120)
-            painter.fillRect(option.rect, overlay)
-            # Draw bold text
-            font = painter.font()
-            font.setBold(True)
-            painter.setFont(font)
-            text_rect = option.rect.adjusted(4, 0, -4, 0)
-            text = index.data(QtCore.Qt.DisplayRole)
-            if text:
-                palette = option.palette
-                painter.setPen(palette.color(QtGui.QPalette.Text))
-                painter.drawText(text_rect, QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft, str(text))
-            painter.restore()
+        painter.save()
+        painter.fillRect(option.rect, overlay)
+        painter.restore()
+
+        opt.text = text
+        opt.font.setBold(True)
+        opt.backgroundBrush = QtGui.QBrush()
+        style.drawControl(QtWidgets.QStyle.CE_ItemViewItem, opt, painter, opt.widget)
 
 
 class FlowLayout(QtWidgets.QLayout):
@@ -3684,14 +3680,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.ui.resultsExperimentMSScanPeaks_plot.axes.set_xlabel("M/Z")
             self.ui.resultsExperimentMSScanPeaks_plot.axes.set_ylabel("Normalized Intensity\nSeparated by sample")
 
-            if self.ui.resultsExperimentLogIntensity_checkBox.isChecked():
-                # Mirror-plotted intensities include negative values (labeled form plotted below
-                # zero), so a symmetric log scale is used instead of a plain log scale.
-                self.ui.resultsExperiment_plot.axes.set_yscale("symlog")
-                self.ui.resultsExperimentSeparatedPeaks_plot.axes.set_yscale("symlog")
-            else:
-                self.ui.resultsExperiment_plot.axes.set_yscale("linear")
-                self.ui.resultsExperimentSeparatedPeaks_plot.axes.set_yscale("linear")
+            self._applyExperimentIntensityScale()
 
             rtlim = [
                 mean(meanRT) / 60.0 - borderOffset,
@@ -4134,6 +4123,16 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         if log_scale:
             ax.set_yscale("log")
         self.drawCanvas(self.ui.resultsExperimentAbundance_plot, showLegendOverwrite=False)
+
+    def _applyExperimentIntensityScale(self):
+        """Applies the selected intensity-axis transformation to the experiment XIC plots.
+
+        Mirror-plotted intensities include negative values (labeled form plotted below zero), so the
+        transformations are signed (symmetric log instead of a plain log scale).
+        """
+        mode = self.ui.resultsExperimentIntensityScale_comboBox.currentText()
+        for plot in (self.ui.resultsExperiment_plot, self.ui.resultsExperimentSeparatedPeaks_plot):
+            apply_intensity_scale(plot.axes, mode)
 
     def _refreshExperimentEICs(self, *args):
         """Re-draw experiment EICs when separation/normalisation controls change, but only if raw data is already loaded."""
@@ -13363,6 +13362,27 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             return ("percent", p)
         return ("all", None)
 
+    def _resolve_spectrum_usi(self, usi):
+        """Returns the MS/MS spectrum of a USI from the loaded raw files (raises ValueError if unavailable)."""
+        loaded = getattr(self, "loadedMZXMLs", None)
+        if not loaded:
+            raise ValueError("No raw MS/MS data loaded.")
+        return find_spectrum(loaded, usi)
+
+    def _open_spectrum_comparator(self, usi=None, slot=SLOT_A):
+        """Shows the (single) spectrum comparator window, optionally with a spectrum in slot A or B."""
+        window = getattr(self, "_spectrumComparatorWindow", None)
+        if window is None:
+            window = SpectrumComparatorWindow(self._resolve_spectrum_usi, parent=None)
+            window.setAttribute(QtCore.Qt.WA_DeleteOnClose, True)
+            window.destroyed.connect(lambda _obj=None: setattr(self, "_spectrumComparatorWindow", None))
+            self._spectrumComparatorWindow = window
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        if usi is not None:
+            window.set_usi(slot, usi)
+
     def _show_msms_context_menu(self, table_widget, pos):
         item = table_widget.itemAt(pos)
         if item is None:
@@ -13373,6 +13393,13 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             return
         scan = col0.data(QtCore.Qt.UserRole)
         menu = QtWidgets.QMenu(table_widget)
+
+        file_key = col0.data(QtCore.Qt.UserRole + 4)
+        usi = build_usi(file_key, scan.id) if file_key is not None and getattr(scan, "id", None) is not None else None
+        if usi is not None:
+            usi_label = menu.addAction(f"USI: {usi}")
+            usi_label.setEnabled(False)
+            menu.addSeparator()
 
         fmt_menus = [
             ("Copy spectrum (m/z intensity list)", "list"),
@@ -13394,8 +13421,23 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             menu.addSeparator()
             show_similar_action = menu.addAction("Show similar spectra...")
 
+        copy_usi_action = None
+        compare_actions = {}
+        if usi is not None:
+            menu.addSeparator()
+            copy_usi_action = menu.addAction("Copy spectrum USI")
+            compare_menu = menu.addMenu("Open in spectrum comparator")
+            compare_actions[compare_menu.addAction("As spectrum A (top)")] = SLOT_A
+            compare_actions[compare_menu.addAction("As spectrum B (bottom)")] = SLOT_B
+
         sel = menu.exec(table_widget.mapToGlobal(pos))
         if sel is None:
+            return
+        if copy_usi_action is not None and sel is copy_usi_action:
+            QtWidgets.QApplication.clipboard().setText(usi)
+            return
+        if sel in compare_actions:
+            self._open_spectrum_comparator(usi, compare_actions[sel])
             return
         if show_similar_action is not None and sel is show_similar_action:
             self._show_similar_spectra_for_scan(scan)
@@ -17422,6 +17464,8 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.ui.resultsExperimentMSScanPeaks_plot.axes.set_xlabel("M/Z")
             self.ui.resultsExperimentMSScanPeaks_plot.axes.set_ylabel("Normalized Intensity\nSeparated by sample")
 
+            self._applyExperimentIntensityScale()
+
             rtlim = [
                 mean(meanRT) / 60.0 - borderOffset,
                 mean(meanRT) / 60.0 + borderOffset,
@@ -19718,7 +19762,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.resultsExperimentNormaliseXICs_checkBox.stateChanged.connect(self._refreshExperimentEICs)
         self.ui.resultsExperimentNormaliseXICsSeparately_checkBox.stateChanged.connect(self._refreshExperimentEICs)
         self.ui.showLegend_experiment.stateChanged.connect(self._refreshExperimentEICs)
-        self.ui.resultsExperimentLogIntensity_checkBox.stateChanged.connect(self._refreshExperimentEICs)
+        self.ui.resultsExperimentIntensityScale_comboBox.currentIndexChanged.connect(self._refreshExperimentEICs)
         self.ui.doubleSpinBox_resultsExperiment_MSMSRTWindow.valueChanged.connect(self._refreshExperimentMSMS)
         self.ui.doubleSpinBox_resultsExperiment_MSMSPrecIntensPercent.valueChanged.connect(self._refreshExperimentMSMS)
         self.ui.doubleSpinBox_resultsExperiment_MSMSAbsIntensThreshold.valueChanged.connect(self._refreshExperimentMSMS)
@@ -19780,6 +19824,7 @@ class mainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.ui.showMSMSOverview_pushButton.clicked.connect(self.showMSMSSpectraOverviewDialog)
         self.ui.removeMGF_pushButton.clicked.connect(self.removeMGF)
         self.ui.actionMSMSSpectraOverview.triggered.connect(self.showMSMSSpectraOverviewDialog)
+        self.ui.actionSpectrumComparator.triggered.connect(lambda _checked=False: self._open_spectrum_comparator())
 
         self.ui.actionIsotopePatternExplorer = QtGui.QAction("Isotope pattern explorer", self)
         self.ui.actionIsotopePatternExplorer.triggered.connect(self.showIsotopePatternExplorerDialog)

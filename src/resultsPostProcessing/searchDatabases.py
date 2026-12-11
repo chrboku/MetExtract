@@ -283,7 +283,7 @@ class DBSearch:
                         imported += 1
 
                 except Exception as ex:
-                    _msg = "   - Error row %d: %s" % (dbName, rowi, ex)
+                    _msg = "   - Error row %d: %s" % (rowi, ex)
                     logging.error(_msg)
                     if error_collector is not None:
                         error_collector.append(_msg)
